@@ -7,12 +7,12 @@ use work.lutConst.all;
 -- Define entity
 entity lut16bit4sel is
 	generic	(
-		Table	:	LutArray										-- isi tabel: SHIFT_LUT atau ATANH_LUT (lutConst)
-    );
+				Table	:				LutArray						-- isi tabel: SHIFT_LUT atau ATANH_LUT (lutConst)
+				);
 	port	(
-		Sel		:	in		std_logic_vector (3 downto 0);		-- alamat tabel (langkah k, 0-15)
-		Data	:	out		std_logic_vector (15 downto 0)		-- luaran isi tabel pada alamat Sel
-    );
+				Sel		:		in		std_logic_vector (3 downto 0);	-- alamat tabel (langkah k, 0-15)
+				Data	:		out		std_logic_vector (15 downto 0)	-- luaran isi tabel pada alamat Sel
+				);
 end lut16bit4sel;
 
 -- Define architecture
