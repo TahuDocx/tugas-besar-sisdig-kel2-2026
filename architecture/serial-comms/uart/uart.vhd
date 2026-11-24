@@ -101,7 +101,9 @@ architecture behavior of uart is
 					o_DATA			:	out	std_logic_vector(7 downto 0);
 					i_log_ADDR		:	in	std_logic_vector(7 downto 0);
 					o_sig_CRRP_DATA	:	out	std_logic := '0';
-					o_BUSY			:	out	std_logic
+					o_BUSY			:	out	std_logic;
+					o_VALID			:	out	std_logic := '0';
+					o_BYTE			:	out	std_logic_vector(7 downto 0) := (others => '0')
 					);
 	end component;
 
@@ -134,7 +136,9 @@ begin
 		o_DATA				=>	s_rx_data			,
 		i_log_ADDR			=>	s_log_addr			,
 		o_sig_CRRP_DATA		=>	o_sig_CRRP_DATA		,
-		o_BUSY				=>	o_sig_RX_BUSY
+		o_BUSY				=>	o_sig_RX_BUSY		,
+		o_VALID				=>	open				,
+		o_BYTE				=>	open
 
 	);
 
