@@ -9,7 +9,9 @@ Python port of `../cordic-sim/cordic.js` (core logic only, no UI). Used by `../c
 - `iterative_vs_error_simulation.py`: worst-case-over-t error per (frac, n), picks n by
   argmin n*E and "no later gain >= 1 LSB" -> `iterative_vs_error_<func>.png`; per `--tol` the
   cheapest (frac, n) by cost width x (n+1) -> `format_choice_<func>.png`; `--widths 8 16 ...`
-  compares total widths with DE1 limits -> `width_compare_<func>.png`. Needs matplotlib: run
+  compares total widths with DE1 limits -> `width_compare_<func>.png` (<= 8 widths) and
+  `width_sweep_<func>.png`; `--widths all` = 4..54 bits (52 fraction bits = double limit),
+  Python time measured (fastest of `--repeats` passes, default 20). Needs matplotlib: run
   with python.org 3.13 (`py -3.13 ...`), not the cordic-interface venv.
 
 ## Convention deviations

@@ -4,11 +4,11 @@ import math
 import unittest
 
 import cordic
-from iterative_vs_error_simulation import (LE_OVERHEAD, atCost, bestByDelta, bestByProduct,
-                                           cheapestN, errorDeltas, errorTable, estimateLEs,
-                                           maxWidthForLEs,
-                                           paretoFront, pickFormat, tGrid, uartSeconds,
-                                           widthSummary, worstError)
+from iterative_vs_error_simulation import (LE_OVERHEAD, MODEL_MAX_FRAC, atCost, bestByDelta,
+                                           bestByProduct, cheapestN, errorDeltas, errorTable,
+                                           estimateLEs, maxWidthForLEs, modelWidths,
+                                           paretoFront, parseWidths, pickFormat, tGrid,
+                                           timeCompute, uartSeconds, widthSummary, worstError)
 
 
 class TGridTest(unittest.TestCase):
@@ -169,14 +169,22 @@ class UartSecondsTest(unittest.TestCase):
 
 class EstimateLEsTest(unittest.TestCase):
     def test_formula_at_16_bit_16_iterations(self):
-        # schedule(16) ends at shift 14 (repeats at 4 and 13) -> 4 mux stages per shifter
+        # schedule(16) ends at shift 14 (repeats at 4 and 13) -> 4 mux stages per shifter.
+        # ROMs in LEs: k has 4 bits -> 1 LE per output bit; shift ROM 4 bits + atanh ROM
+        # 14 bits (largest entry 9000 < 2^14, sign and integer bit always 0) = 18 LEs.
         self.assertEqual(cordic.schedule(16)[-1], 14)
-        self.assertEqual(estimateLEs(16, 16), 6 * 16 + 2 * 16 * 4 + LE_OVERHEAD)
+        self.assertEqual(estimateLEs(16, 16), 6 * 16 + 2 * 16 * 4 + 18 + LE_OVERHEAD)
 
     def test_more_shift_stages_when_max_shift_needs_more_bits(self):
-        # schedule(18) ends at shift 16 -> 5 stages
+        # schedule(18) ends at shift 16 -> 5 stages. k has 5 bits -> 3 LEs per ROM bit
+        # (two 4-input LUTs + one 2:1 mux); 5 shift bits + 14 atanh bits = 19 bits.
         self.assertEqual(cordic.schedule(18)[-1], 16)
-        self.assertEqual(estimateLEs(16, 18), 6 * 16 + 2 * 16 * 5 + LE_OVERHEAD)
+        self.assertEqual(estimateLEs(16, 18), 6 * 16 + 2 * 16 * 5 + 19 * 3 + LE_OVERHEAD)
+
+    def test_atanh_rom_bits_match_largest_q2_14_entry(self):
+        # the atanh ROM width used above: largest Q2.14 entry needs exactly 14 bits
+        lut = cordic.run("rotation", 0, 0, 0, 16, cordic.FixedFormat(frac=14, width=16)).lut
+        self.assertEqual(max(lut).bit_length(), 14)
 
 
 class MaxWidthForLEsTest(unittest.TestCase):
@@ -212,6 +220,53 @@ class WidthSummaryTest(unittest.TestCase):
     def test_width_must_exceed_int_bits(self):
         with self.assertRaises(ValueError):
             widthSummary("cosh", 2, 2, [0.1], 8, 50e6, 9600, 1e-2)
+
+
+class ModelWidthsTest(unittest.TestCase):
+    def test_from_two_fraction_bits_to_the_double_limit(self):
+        self.assertEqual(MODEL_MAX_FRAC, 52)
+        ws = modelWidths(2)
+        self.assertEqual(ws[0], 4)
+        self.assertEqual(ws[-1], 54)
+        self.assertEqual(ws, list(range(4, 55)))
+
+    def test_follows_int_bits(self):
+        self.assertEqual(modelWidths(3)[0], 5)
+        self.assertEqual(modelWidths(3)[-1], 55)
+
+
+class ParseWidthsTest(unittest.TestCase):
+    def test_numbers_keep_order(self):
+        self.assertEqual(parseWidths(["16", "8", "32"], 2), [16, 8, 32])
+
+    def test_all_gives_model_widths(self):
+        self.assertEqual(parseWidths(["all"], 2), modelWidths(2))
+
+    def test_rejects_bad_tokens(self):
+        for tokens in (["x"], ["2"], ["55"], ["all", "8"], []):
+            with self.assertRaises(ValueError, msg=tokens):
+                parseWidths(tokens, 2)
+
+
+class TimeComputeTest(unittest.TestCase):
+    def test_per_call_seconds_with_fake_clock(self):
+        ticks = iter(range(100))
+        clock = lambda: float(next(ticks))          # each call advances 1 s
+        # one repeat: start=0, end=1 -> 1 s over 4 points
+        self.assertEqual(timeCompute("cosh", 10, 12, 8, [0.1, 0.2, 0.3, 0.4], 1, clock), 0.25)
+
+    def test_min_over_repeats(self):
+        times = iter([0.0, 4.0, 10.0, 12.0, 20.0, 23.0])   # elapsed 4, 2, 3
+        self.assertEqual(timeCompute("cosh", 10, 12, 8, [0.1, 0.2], 3, lambda: next(times)), 1.0)
+
+    def test_real_clock_positive(self):
+        self.assertGreater(timeCompute("cosh", 14, 16, 16, [0.5], 2), 0.0)
+
+    def test_bad_args(self):
+        with self.assertRaises(ValueError):
+            timeCompute("cosh", 14, 16, 16, [], 1)
+        with self.assertRaises(ValueError):
+            timeCompute("cosh", 14, 16, 16, [0.5], 0)
 
 
 if __name__ == "__main__":

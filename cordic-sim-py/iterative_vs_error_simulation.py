@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import math
 import sys
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -31,6 +32,7 @@ DE1_M4K_BLOCKS = 52      # 4096-bit RAM blocks, 240K bits total
 DE1_CLOCK_HZ = 50e6      # CLOCK_50 oscillator
 UART_BITS_PER_CHAR = 10  # 8N1: start + 8 data + stop
 LE_OVERHEAD = 400        # rough guess: FSM, iteration counter, UART, ASCII-hex, 7-seg driver
+MODEL_MAX_FRAC = 52      # double mantissa: LUT (atanh) and reference values stop being exact
 
 
 # === INPUT GRID ===
@@ -185,10 +187,26 @@ def estimateLEs(width: int, n: int) -> int:
     """Returns a rough Cyclone II logic-element count for the iterative datapath at width
     bits and n iterations: 3 add/sub (1 LE per bit, carry chain) + 3 load muxes (1 LE per
     bit) + 2 barrel shifters (one 2:1 mux LE per bit per stage, stages = bits of the largest
-    shift in schedule(n)) + LE_OVERHEAD. The atanh LUT goes to M4K RAM, not LEs. An
-    estimate only: Quartus synthesis gives the real count. No side effects."""
+    shift in schedule(n)) + the shift and atanh ROMs + LE_OVERHEAD.
+
+    The ROMs are in LEs, not M4K: lut16bit4sel reads without a clock, and M4K reads only
+    on a clock edge. ROM bits = stages (shift ROM) + width - 2 (atanh ROM in Q2: every
+    entry is in (0, 1), so sign and integer bit are constant 0 and synthesis drops them),
+    each at _romLEsPerBit(bits of k). An estimate only: Quartus synthesis gives the real
+    count. No side effects."""
     stages = cordic.schedule(n)[-1].bit_length()
-    return 6 * width + 2 * width * stages + LE_OVERHEAD
+    rom_bits = stages + max(width - 2, 0)
+    rom = rom_bits * _romLEsPerBit((n - 1).bit_length())
+    return 6 * width + 2 * width * stages + rom + LE_OVERHEAD
+
+
+def _romLEsPerBit(addr_bits: int) -> int:
+    """Returns the LEs one ROM output bit needs on 4-input LUTs: 1 for up to 4 address
+    bits, else 2 * _romLEsPerBit(addr_bits - 1) + 1 (two halves + one 2:1 mux LE). An
+    upper bound: synthesis may share or simplify LUTs. No side effects."""
+    if addr_bits <= 4:
+        return 1
+    return 2 * _romLEsPerBit(addr_bits - 1) + 1
 
 
 def maxWidthForLEs(budget: int) -> int:
@@ -198,6 +216,53 @@ def maxWidthForLEs(budget: int) -> int:
     while estimateLEs(w + 1, w + 1) <= budget:
         w += 1
     return w
+
+
+def modelWidths(int_bits: int) -> list:
+    """Returns every total width the model can judge: int_bits + 2 .. int_bits +
+    MODEL_MAX_FRAC (2 to 52 fraction bits). No side effects."""
+    return list(range(int_bits + 2, int_bits + MODEL_MAX_FRAC + 1))
+
+
+def parseWidths(tokens: list, int_bits: int) -> list:
+    """Returns the widths named by CLI tokens: ["all"] gives modelWidths(int_bits); otherwise
+    each token is an int width, order kept. Raises ValueError on an empty list, "all" mixed
+    with numbers, a non-integer, or a width outside modelWidths(int_bits). No side effects."""
+    if tokens == ["all"]:
+        return modelWidths(int_bits)
+    if not tokens:
+        raise ValueError("give widths or 'all'")
+    allowed = modelWidths(int_bits)
+    widths = []
+    for tok in tokens:
+        try:
+            w = int(tok)
+        except ValueError:
+            raise ValueError(f"width {tok!r} is not an integer (or use 'all' alone)") from None
+        if w not in allowed:
+            raise ValueError(f"width {w} outside {allowed[0]}..{allowed[-1]} "
+                             f"({int_bits} int bits, 2..{MODEL_MAX_FRAC} fraction bits)")
+        widths.append(w)
+    return widths
+
+
+def timeCompute(func: str, frac: int, width: int, n: int, ts: list, repeats: int,
+                clock=time.perf_counter) -> float:
+    """Returns the measured seconds per cordic.compute call (fixed point, frac/width, n
+    iterations): runs all ts `repeats` times and keeps the fastest pass divided by len(ts)
+    (min filters OS noise). clock is injectable for tests. Raises ValueError if ts is empty
+    or repeats < 1. Side effect: CPU time only."""
+    if not ts:
+        raise ValueError("ts must not be empty")
+    if repeats < 1:
+        raise ValueError("repeats must be at least 1")
+    best = math.inf
+    for _ in range(repeats):
+        start = clock()
+        for t in ts:
+            cordic.compute(func, t, n, frac=frac, width=width)
+        best = min(best, clock() - start)
+    return best / len(ts)
 
 
 def widthSummary(func: str, width: int, int_bits: int, ts: list, n_max: int,
@@ -269,18 +334,19 @@ def formatChoice(table: dict, int_bits: int, tols: list) -> str:
 
 def formatWidths(func: str, rows: list, int_bits: int, tol: float, clock_hz: float,
                  baud: float) -> str:
-    """Returns the width comparison table for widthSummary rows plus the DE1 limits
-    footer (LE budget, M4K, double-precision model limit, display, switches).
-    No side effects."""
+    """Returns the width comparison table for widthSummary rows (plus the measured Python
+    time per call when a row has "py_s") and the DE1 limits footer (LE budget, M4K,
+    double-precision model limit, display, switches). No side effects."""
     lines = [f"func {func}, {int_bits} integer bits, n = argmin n*E, clock "
              f"{clock_hz / 1e6:g} MHz, UART {baud:g} baud (ASCII hex + line end)", "",
-             f"{'width':>5} {'format':>7} {'n':>3} {'cycles':>6} {'compute':>8} {'UART':>8} "
-             f"{'max|err|':>9} {'bits':>5} {'digits':>6} {'n<=' + format(tol, 'g'):>8} "
-             f"{'LUT bits':>8} {'~LEs':>5} {'% DE1':>6}"]
+             f"{'width':>5} {'format':>7} {'n':>3} {'cycles':>6} {'FPGA':>8} {'Python':>8} "
+             f"{'UART':>8} {'max|err|':>9} {'bits':>5} {'digits':>6} "
+             f"{'n<=' + format(tol, 'g'):>8} {'LUT bits':>8} {'~LEs':>5} {'% DE1':>6}"]
     for r in rows:
+        py = f"{r['py_s'] * 1e6:>6.1f}us" if "py_s" in r else f"{'-':>8}"
         lines.append(
             f"{r['width']:>5} {'Q' + str(int_bits) + '.' + str(r['frac']):>7} {r['n']:>3} "
-            f"{r['cycles']:>6} {r['time_s'] * 1e9:>6.0f}ns {r['uart_s'] * 1e3:>6.2f}ms "
+            f"{r['cycles']:>6} {r['time_s'] * 1e9:>6.0f}ns {py} {r['uart_s'] * 1e3:>6.2f}ms "
             f"{r['max_err']:>9.2e} {r['bits']:>5.1f} {r['digits']:>6.1f} "
             f"{r['n_tol'] if r['n_tol'] else '-':>8} {r['lut_bits']:>8} {r['les']:>5} "
             f"{r['les'] / DE1_LES:>6.1%}")
@@ -288,8 +354,8 @@ def formatWidths(func: str, rows: list, int_bits: int, tol: float, clock_hz: flo
               "DE1 limits (DE1_UserManual_v1017 sec. 2.1-2.2, 4.3; LE counts are estimates):",
               f"  logic   : {DE1_LES} LEs -> about {maxWidthForLEs(DE1_LES)} bits by the "
               f"estimateLEs model (not the limit)",
-              f"  memory  : {DE1_M4K_BLOCKS} M4K x 4096 bits; atanh LUT n x width fits one block "
-              f"up to 64 x 64",
+              f"  memory  : {DE1_M4K_BLOCKS} M4K x 4096 bits unused: the unclocked ROMs are "
+              f"in LEs (counted above); a clocked ROM up to 64 x 64 would fit one block",
               "  model   : LUT built from double atanh and the JS golden model use doubles "
               "-> above ~52 fraction bits neither is exact",
               "  display : 4 seven-segment digits = 16 bits as hex; 10 switches = 10-bit input",
@@ -345,6 +411,59 @@ def plotWidths(func: str, rows: list, int_bits: int, out_path: Path) -> None:
         ax.margins(y=0.15)
     fig.suptitle(f"Hyperbolic CORDIC {func}: datapath width comparison "
                  f"(worst case over t, LE counts estimated)")
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+
+
+def plotWidthSweep(func: str, rows: list, int_bits: int, clock_hz: float, out_path: Path,
+                   cpu: str = "") -> None:
+    """Writes a 2x2 line-plot PNG to out_path over all width rows (each needs "py_s"): time
+    per result (FPGA estimate, measured Python, UART), Python / FPGA speed ratio, worst
+    |error| with accurate bits, and best n. Marks the 16-bit datapath. Imports matplotlib
+    here. Side effect: writes out_path."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ws = [r["width"] for r in rows]
+    fig, ((ax_t, ax_r), (ax_e, ax_n)) = plt.subplots(2, 2, figsize=(14, 9.5))
+
+    ax_t.semilogy(ws, [r["time_s"] for r in rows], "-o", ms=3, color="tab:blue",
+                  label=f"FPGA estimate: (n + 1) cycles at {clock_hz / 1e6:g} MHz")
+    ax_t.semilogy(ws, [r["py_s"] for r in rows], "-o", ms=3, color="tab:orange",
+                  label="Python measured: cordic.compute per call")
+    ax_t.semilogy(ws, [r["uart_s"] for r in rows], "--", color="gray",
+                  label="UART send of the result")
+    ax_t.set(title="Time per result vs word length", xlabel="word length [bits]",
+             ylabel="seconds (log)")
+
+    ratio = [r["py_s"] / r["time_s"] for r in rows]
+    ax_r.plot(ws, ratio, "-o", ms=3, color="tab:green")
+    ax_r.set(title="Speed-up: Python time / FPGA time", xlabel="word length [bits]",
+             ylabel="times faster on FPGA")
+
+    ax_e.semilogy(ws, [r["max_err"] for r in rows], "-o", ms=3, color="tab:red")
+    for r in rows:
+        if r["width"] in (8, 16, 24, 32, 40, 48):
+            ax_e.annotate(f"{r['bits']:.1f} bits", (r["width"], r["max_err"]),
+                          textcoords="offset points", xytext=(4, 6), fontsize=8)
+    ax_e.set(title="Worst-case |error| at best n (annotated: accurate bits)",
+             xlabel="word length [bits]", ylabel="max |error| (log)")
+
+    ax_n.plot(ws, [r["n"] for r in rows], "-o", ms=3, color="tab:purple", label="best n (n*E)")
+    ax_n.plot(ws, [r["width"] for r in rows], ":", color="gray", label="n = width")
+    ax_n.set(title="Iterations at best n", xlabel="word length [bits]", ylabel="n")
+
+    for ax in (ax_t, ax_r, ax_e, ax_n):
+        if ws[0] <= 16 <= ws[-1]:
+            ax.axvline(16, color="k", lw=0.8, ls="--")
+        ax.grid(True, which="both", alpha=0.3)
+    ax_t.legend(fontsize=8)
+    ax_n.legend(fontsize=8)
+    fig.suptitle(f"Hyperbolic CORDIC {func}: word length vs time and error "
+                 f"({int_bits} integer bits, worst case over t; dashed = 16-bit datapath)"
+                 + (f"\nPython timed on {cpu}" if cpu else ""))
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
@@ -494,13 +613,17 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--points", type=int, default=101, help="t grid size (default 101)")
     p.add_argument("--out-dir", type=Path, default=Path(__file__).resolve().parent,
                    help="folder for the PNGs (default: next to this file)")
-    p.add_argument("--widths", type=int, nargs="+", default=None,
+    p.add_argument("--widths", nargs="+", default=None,
                    help="compare these total widths instead of the frac sweep, e.g. "
-                        "--widths 8 12 16 24 32 (uses the first --tol)")
+                        "--widths 8 12 16 24 32, or 'all' for every width the model can "
+                        "judge (uses the first --tol)")
+    p.add_argument("--repeats", type=int, default=20,
+                   help="timing passes per width for the Python measurement; the fastest "
+                        "pass is kept (default 20; 3 left OS-noise spikes)")
     p.add_argument("--clock-mhz", type=float, default=DE1_CLOCK_HZ / 1e6,
                    help="FPGA clock for the time estimate (default 50 = DE1 CLOCK_50)")
-    p.add_argument("--baud", type=float, default=9600,
-                   help="UART baud rate for the transfer time (default 9600)")
+    p.add_argument("--baud", type=float, default=115200,
+                   help="UART baud rate for the transfer time (default 115200)")
     a = p.parse_args(argv)
     if a.frac_min < 1 or a.frac_max < a.frac_min or a.frac_step < 1 or a.n_max < 2 \
             or a.int_bits < 1 or not all(math.isfinite(t) and t > 0 for t in a.tol) \
@@ -509,16 +632,31 @@ def main(argv: Optional[list] = None) -> int:
                 " every tol > 0, clock-mhz > 0, baud > 0")
 
     if a.widths is not None:
-        if any(w <= a.int_bits for w in a.widths):
-            p.error("every width must be larger than --int-bits")
+        try:
+            widths = parseWidths(a.widths, a.int_bits)
+        except ValueError as err:
+            p.error(str(err))
+        if a.repeats < 1:
+            p.error("repeats must be at least 1")
         ts = tGrid(a.func, a.points)
-        n_max = max(a.n_max, max(a.widths) + 6)   # best n is about width, leave headroom
-        rows = [widthSummary(a.func, w, a.int_bits, ts, n_max, a.clock_mhz * 1e6, a.baud,
-                             a.tol[0]) for w in a.widths]
+        n_max = max(a.n_max, max(widths) + 6)   # best n is about width, leave headroom
+        rows = []
+        for w in widths:
+            row = widthSummary(a.func, w, a.int_bits, ts, n_max, a.clock_mhz * 1e6, a.baud,
+                               a.tol[0])
+            row["py_s"] = timeCompute(a.func, row["frac"], w, row["n"], ts, a.repeats)
+            rows.append(row)
         print(formatWidths(a.func, rows, a.int_bits, a.tol[0], a.clock_mhz * 1e6, a.baud))
-        png = a.out_dir / f"width_compare_{a.func}.png"
-        plotWidths(a.func, rows, a.int_bits, png)
-        print(f"\nplot written to {png}")
+        import platform
+        cpu = platform.processor() or platform.machine()
+        sweep_png = a.out_dir / f"width_sweep_{a.func}.png"
+        plotWidthSweep(a.func, rows, a.int_bits, a.clock_mhz * 1e6, sweep_png, cpu)
+        written = [sweep_png]
+        if len(rows) <= 8:      # bars stay readable only for a few widths
+            bars_png = a.out_dir / f"width_compare_{a.func}.png"
+            plotWidths(a.func, rows, a.int_bits, bars_png)
+            written.append(bars_png)
+        print("\nplots written to " + " and ".join(str(x) for x in written))
         return 0
 
     fracs = list(range(a.frac_min, a.frac_max + 1, a.frac_step))
