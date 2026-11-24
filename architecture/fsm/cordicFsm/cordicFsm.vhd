@@ -1,58 +1,73 @@
+-- Library
 library ieee;
 use ieee.std_logic_1164.all;
 
-entity FSM is
-    port(
-        clk     : in std_logic;
-        res     : in std_logic;
-        s       : in std_logic;
-        e       : in std_logic;
-        load    : out std_logic;
-        en      : out std_logic;
-        k_clr   : out std_logic;
-        k_inc   : out std_logic;
-        done    : out std_logic
-    );
-end FSM;
+-- Define entity
+entity cordicFsm is
+	port	(
+				Start	:		in		std_logic;						-- sinyal mulai (start)
+				KLast	:		in		std_logic;						-- sinyal k = N-1 (15), dari pembanding counter
+				Res		:		in		std_logic;						-- sinyal reset (sinkron, aktif tinggi)
+				Clk		:		in		std_logic;						-- sinyal clock
+				Load	:		out		std_logic;						-- pemilih mux datapath: 1 = ambil X0, Y0, Z0
+				En		:		out		std_logic;						-- enable register X, Y, Z datapath
+				KClr	:		out		std_logic;						-- reset counter k
+				KInc	:		out		std_logic;						-- enable counter k (k <= k + 1)
+				Done	:		out		std_logic						-- sinyal selesai, hasil x_N, y_N, z_N siap
+				);
+end cordicFsm;
 
-architecture behavioral of FSM is
-    component register4bit is
-        port(
-            A       : in std_logic_vector(3 downto 0);
-            En      : in std_logic;
-            Res     : in std_logic;
-            Clk     : in std_logic;
-            Data    : out std_logic_vector(3 downto 0)
-        );
-    end component;
-    signal  q1,q0   : std_logic;
-    signal  d1,d0   : std_logic;
-    signal  iter    : std_logic;
-    signal  reg_in  : std_logic_vector(3 downto 0);
-    signal  reg_out : std_logic_vector(3 downto 0);
-    begin
-        -- Definisikan nilai input D-FF
-        reg_in <= "00" & d1 & d0;
-        u_state : register4bit
-        port map(
-            A       => reg_in,
-            En      => '1',
-            Res     => res,
-            Clk     => clk,
-            Data    => reg_out
-        );
+-- Define architecture
+architecture rtl of cordicFsm is
+	component register4bit is
+		port	(
+					A		:		in		std_logic_vector (3 downto 0);	-- data A
+					En		:		in		std_logic;						-- sinyal Enable
+					Res		:		in		std_logic;						-- sinyal Reset (sinkron, aktif tinggi)
+					Clk		:		in		std_logic;						-- sinyal Clock
+					Data	:		out		std_logic_vector (3 downto 0)	-- luaran data
+					);
+	end component;
 
-        iter <= (NOT q1) AND q0;
-        d1 <= (iter AND e) OR (q1 AND s);
-        d0 <= s OR iter;
+	-- bit state Q1 dan Q0 (IDLE = 00, ITER = 01, DONE = 11, 10 tidak dipakai)
+	signal	v_q1, v_q0	:	std_logic;
+	-- masukan D flip-flop state (state berikutnya)
+	signal	v_d1, v_d0	:	std_logic;
+	-- suku bersama ITER = not Q1 and Q0
+	signal	v_iter		:	std_logic;
+	-- masukan register state (2 bit atas tidak dipakai)
+	signal	v_state_in	:	std_logic_vector (3 downto 0);
+	-- luaran register state (2 bit atas tidak dipakai)
+	signal	v_state		:	std_logic_vector (3 downto 0);
 
-        q1 <= reg_out(1);
-        q0 <= reg_out(0);
-        
-        en <= ((NOT q1) AND q0) OR ((NOT q1) AND s);
-        load <= NOT q0;
-        k_clr <= NOT q0;
-        k_inc <= (NOT q1) AND q0;
-        done <= q1;
-end behavioral;
+begin
+	-- masukan register state: 2 bit atas 0, 2 bit bawah D1 dan D0.
+	v_state_in <= "00" & v_d1 & v_d0;
 
+	-- register state, selalu aktif. Res sinkron membawa state ke IDLE (00).
+	u_state : register4bit
+		port map (A => v_state_in, En => '1', Res => Res, Clk => Clk, Data => v_state);
+
+	-- suku ITER: state sekarang ITER (01).
+	v_iter <= (not v_q1) and v_q0;
+	-- D1 = ITER and KLast + Q1 and Start (ITER ke DONE, DONE bertahan selama Start = 1).
+	v_d1 <= (v_iter and KLast) or (v_q1 and Start);
+	-- D0 = Start + ITER (IDLE ke ITER, ITER bertahan atau ke DONE, DONE bertahan).
+	v_d0 <= Start or v_iter;
+
+	-- bit state Q1 diambil dari bit 1 register state.
+	v_q1 <= v_state(1);
+	-- bit state Q0 diambil dari bit 0 register state.
+	v_q0 <= v_state(0);
+
+	-- En aktif saat ITER, atau saat IDLE dan Start = 1 (Mealy).
+	En <= v_iter or ((not v_q1) and Start);
+	-- Load aktif saat IDLE (DONE: don't care).
+	Load <= not v_q0;
+	-- KClr aktif saat IDLE.
+	KClr <= not v_q0;
+	-- KInc aktif saat ITER.
+	KInc <= v_iter;
+	-- Done aktif saat DONE.
+	Done <= v_q1;
+end rtl;
