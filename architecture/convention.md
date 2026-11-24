@@ -5,10 +5,19 @@ Global rules in `~/.claude/CLAUDE.md` still apply except where "Convention devia
 
 ## Layout
 
-- One entity per folder: `datapath/<entity>/<entity>.vhd`. Folder, file and entity name are identical.
+- One entity per folder: `datapath/<entity>/<entity>.vhd` or `fsm/<entity>/<entity>.vhd`. Folder,
+  file and entity name are identical.
 - Entity names: `camelCase` with the bit width as suffix (`register16bit`, `counter4bit`,
-  `fullAdder16bit`).
+  `fullAdder16bit`, `cordicDatapath16bit`). Exception: blocks without a data width get no
+  suffix: the controller `cordicFsm` (user, 2026-11-24) and the UART frame blocks `frameRx`,
+  `frameTx` in `serial-comms/frame/` (same rule). These follow this convention, not the
+  `serial-comms/uart/` naming.
+- Testbenches: `<entity>/<entity>_tb.vhd`, entity `<entity>_tb`; print `PASS` at the end only
+  when every check passed (`frameRx_tb`, `frameTx_tb`).
 - Target board: Terasic DE1 (Cyclone II). Pins: `docs/de1/`.
+- Constant tables go in a package `<name>Const` (file `<name>Const.vhd`) in the folder of the
+  entity that uses them, e.g. `lut16bit4sel/lutConst.vhd`. Constants `UPPERCASE`, types
+  `PascalCase`. Compile the package before the entity.
 
 ## File structure (follow `register16bit.vhd` / `counter4bit.vhd`)
 
@@ -22,8 +31,10 @@ Global rules in `~/.claude/CLAUDE.md` still apply except where "Convention devia
 - Keywords lowercase (`entity`, `port`, `signal`, `rising_edge`).
 - Indent with tabs. Port block: `port<tab>(` then one port per line, indented 4 tabs and
   tab-aligned as `Name : dir type`, closing `);` indented 4 tabs too, one `--` comment per port.
+  A `component` declaration inside an architecture is one tab deeper: ports and `);` at 5 tabs.
 - Architecture name `rtl` for clocked or register-style logic. `behavioral` for pure combinational
-  logic.
+  logic. `structural` for an entity that only instantiates and wires components
+  (`cordicDatapath16bit`).
 - Port names `PascalCase`: `En` (enable), `Res` (reset, synchronous, active high), `Clk` (clock),
   `A`/`B` (data in), `Data`/`Count`/`S` (data out). Keep this order for control ports: `En, Res, Clk`.
 - Internal signals: `v_` prefix + `snake_case` (`v_data`, `v_count`, `v_carry`). A typed copy of
@@ -37,7 +48,6 @@ Global rules in `~/.claude/CLAUDE.md` still apply except where "Convention devia
 - Prefer `for ... generate` over copy-pasted bit slices.
 - Import `numeric_std` only if the file uses `unsigned`/`signed`.
 - A comment above every process, `if` branch and concurrent assignment saying what it does.
-- No tests exist yet. Proposed: `<entity>/<entity>_tb.vhd`, entity `<entity>_tb`. Confirm before use.
 
 ## Convention deviations
 

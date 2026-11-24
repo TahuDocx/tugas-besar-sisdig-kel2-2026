@@ -1,6 +1,8 @@
 # architecture
 
-VHDL for the CORDIC datapath (Terasic DE1). Code lives in `datapath/<entity>/<entity>.vhd`.
+VHDL for the CORDIC core (Terasic DE1). Code lives in `datapath/<entity>/<entity>.vhd` and
+`fsm/<entity>/<entity>.vhd`; datapath top is `datapath/cordicDatapath16bit/`, controller
+`fsm/cordicFsm/` (empty so far). UART in `serial-comms/uart/`.
 
 - **Read `convention.md` (same folder) before writing or editing any `.vhd` here.** It holds the
   layout, file structure, style rules and the recorded convention deviations (Indonesian comments,
@@ -18,3 +20,9 @@ VHDL for the CORDIC datapath (Terasic DE1). Code lives in `datapath/<entity>/<en
 - 2026-11-19: Lay out port blocks from `convention.md` itself (closing `);` at 4 tabs, `:` and
   comment columns aligned at tab width 4), not by copying an existing file. Why: copied
   register16bit's old 3-tab `);` and ragged columns into mux16bit2to1/shifter16bit; review caught it.
+  Generic blocks too: check with `expand -t4` that the type column matches the port lines.
+  Repeated 2026-11-19: `lut16bit4sel` generic in cordic_datapath sat one tab left of the ports.
+- 2026-11-19: Give every concurrent assignment its own comment line, even in a group of similar
+  ones. Why: cordic_datapath shared one comment across 2-3 assignments; review flagged it.
+- 2026-11-19: Synthesize for the DE1 with Quartus II 13.0sp1 (`quartus_map`); 25.1std has no
+  Cyclone II support. Why: review found 25.1std cannot target EP2C20F484C7.
