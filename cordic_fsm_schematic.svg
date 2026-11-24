@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 720" width="1000" height="720" font-family="Segoe UI, Arial, sans-serif">
+  <title>Hyperbolic CORDIC iterative controller: gate-level FSM schematic</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#222"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/></marker>
+    <style>
+      .w { stroke:#222; stroke-width:1.6; fill:none; }
+      .wo { stroke:#d9480f; stroke-width:1.6; fill:none; }
+      .blk { fill:#eef3f8; stroke:#222; stroke-width:1.6; }
+      .ctl { fill:#fff4e6; stroke:#d9480f; stroke-width:1.8; }
+      .dot { fill:#222; } .doto { fill:#d9480f; }
+      .t { font-size:12px; fill:#222; text-anchor:middle; }
+      .b { font-weight:700; }
+      .s { font-size:10px; fill:#444; text-anchor:middle; }
+      .m { font-family:Consolas, monospace; }
+      .o { fill:#d9480f; }
+      .l { text-anchor:start; }
+      .r { text-anchor:end; }
+      .ov { text-decoration:overline; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>
+
+  <text x="20" y="26" font-size="18" font-weight="700" fill="#222">Hyperbolic CORDIC: controller (FSM) gate-level schematic</text>
+  <text x="20" y="46" font-size="12" fill="#444">From cordic_fsm_iterative.svg · binary encoding Q₁Q₀: IDLE = 00, ITER = 01, DONE = 11, 10 unused · K-maps: docs/fsm/cordic_fsm_logic.pdf · Res synchronous, active high</text>
+
+  <g transform="translate(0,60)">
+    <!-- ===== gates (drawn first, wires after) ===== -->
+    <path class="blk" d="M200,100 h25 a20,20 0 0 1 0,40 h-25 z"/>  <!-- A1: ITER = /Q1 Q0 -->
+    <path class="blk" d="M340,140 h25 a20,20 0 0 1 0,40 h-25 z"/>  <!-- A4: ITER e -->
+    <path class="blk" d="M200,220 h25 a20,20 0 0 1 0,40 h-25 z"/>  <!-- A2: Q1 s -->
+    <path class="blk" d="M200,420 h25 a20,20 0 0 1 0,40 h-25 z"/>  <!-- A3: /Q1 s -->
+    <path class="blk" d="M470,210 Q482,230 470,250 Q505,250 520,230 Q505,210 470,210 z"/>  <!-- O1: D1* -->
+    <path class="blk" d="M470,310 Q482,330 470,350 Q505,350 520,330 Q505,310 470,310 z"/>  <!-- O2: D0* -->
+    <path class="blk" d="M470,410 Q482,430 470,450 Q505,450 520,430 Q505,410 470,410 z"/>  <!-- O3: en -->
+    <path class="blk" d="M580,220 h25 a20,20 0 0 1 0,40 h-25 z"/>  <!-- R1: D1 = /Res D1* -->
+    <path class="blk" d="M580,320 h25 a20,20 0 0 1 0,40 h-25 z"/>  <!-- R0: D0 = /Res D0* -->
+    <path class="blk" d="M495,86 L525,100 L495,114 z"/><circle class="blk" cx="529" cy="100" r="4"/>  <!-- NOT Res -->
+
+    <!-- ===== state flip-flops ===== -->
+    <rect class="ctl" x="670" y="225" width="70" height="70"/>
+    <text x="705" y="219" class="t b">Q₁</text>
+    <text x="676" y="244" class="s l">D</text><text x="734" y="244" class="s r">Q</text>
+    <text x="734" y="284" class="s r"><tspan class="ov">Q</tspan></text>
+    <polyline class="w" points="670,272 679,280 670,288"/>
+    <rect class="ctl" x="670" y="325" width="70" height="70"/>
+    <text x="705" y="319" class="t b">Q₀</text>
+    <text x="676" y="344" class="s l">D</text><text x="734" y="344" class="s r">Q</text>
+    <text x="734" y="384" class="s r"><tspan class="ov">Q</tspan></text>
+    <polyline class="w" points="670,372 679,380 670,388"/>
+
+    <!-- ===== inputs s, e ===== -->
+    <text x="40" y="20" class="t b m">s</text>
+    <text x="60" y="20" class="t b m">e</text>
+    <polyline class="w" points="40,26 40,450 200,450"/>
+    <polyline class="w" points="60,26 60,170 340,170"/>
+
+    <!-- ===== feedback buses (nested, Q pins to left buses) ===== -->
+    <polyline class="w" points="740,240 770,240 770,75 80,75 80,530 880,530" marker-end="url(#a)"/>
+    <polyline class="w" points="740,280 790,280 790,60 100,60 100,430 200,430"/>
+    <polyline class="w" points="740,340 810,340 810,45 120,45 120,130 200,130"/>
+    <polyline class="w" points="740,380 830,380 830,30 140,30 140,480 880,480" marker-end="url(#a)"/>
+    <text x="84" y="71" class="s l m">Q₁</text>
+    <text x="104" y="56" class="s l m"><tspan class="ov">Q</tspan>₁</text>
+    <text x="124" y="41" class="s l m">Q₀</text>
+    <text x="144" y="26" class="s l m"><tspan class="ov">Q</tspan>₀</text>
+
+    <!-- ===== ITER = /Q1 Q0 (shared product, bus) ===== -->
+    <polyline class="w" points="100,110 200,110"/>
+    <polyline class="w" points="245,120 290,120 290,505 880,505" marker-end="url(#a)"/>
+    <text x="296" y="114" class="s l b">ITER</text>
+
+    <!-- ===== D1* = ITER e + Q1 s ===== -->
+    <polyline class="w" points="290,150 340,150"/>
+    <polyline class="w" points="385,160 420,160 420,220 475,220"/>
+    <polyline class="w" points="80,230 200,230"/>
+    <polyline class="w" points="40,250 200,250"/>
+    <polyline class="w" points="245,240 475,240"/>
+
+    <!-- ===== D0* = s + ITER ===== -->
+    <polyline class="w" points="40,320 475,320"/>
+    <polyline class="w" points="290,340 475,340"/>
+
+    <!-- ===== en = ITER + /Q1 s ===== -->
+    <polyline class="w" points="245,440 475,440"/>
+    <polyline class="w" points="290,420 475,420"/>
+    <polyline class="w" points="520,430 880,430" marker-end="url(#a)"/>
+
+    <!-- ===== synchronous reset: D = /Res . D* ===== -->
+    <text x="436" y="104" class="t r m">Res</text>
+    <polyline class="w" points="440,100 495,100"/>
+    <polyline class="w" points="533,100 550,100 550,350 580,350"/>
+    <polyline class="w" points="550,250 580,250"/>
+    <polyline class="w" points="520,230 580,230"/>
+    <polyline class="w" points="520,330 580,330"/>
+    <polyline class="w" points="625,240 670,240"/>
+    <polyline class="w" points="625,340 670,340"/>
+    <text x="537" y="226" class="s m">D₁*</text>
+    <text x="537" y="326" class="s m">D₀*</text>
+    <text x="637" y="236" class="s m">D₁</text>
+    <text x="637" y="336" class="s m">D₀</text>
+
+    <!-- ===== clock ===== -->
+    <text x="596" y="414" class="t r m">Clk</text>
+    <polyline class="w" points="600,410 650,410 650,280 670,280"/>
+    <polyline class="w" points="650,380 670,380"/>
+
+    <!-- ===== junction dots ===== -->
+    <circle class="dot" cx="100" cy="110" r="3"/>
+    <circle class="dot" cx="80" cy="230" r="3"/>
+    <circle class="dot" cx="40" cy="250" r="3"/>
+    <circle class="dot" cx="40" cy="320" r="3"/>
+    <circle class="dot" cx="290" cy="150" r="3"/>
+    <circle class="dot" cx="290" cy="340" r="3"/>
+    <circle class="dot" cx="290" cy="420" r="3"/>
+    <circle class="dot" cx="550" cy="250" r="3"/>
+    <circle class="dot" cx="650" cy="380" r="3"/>
+
+    <!-- ===== outputs ===== -->
+    <text x="888" y="434" class="t l m b o">en</text>
+    <text x="888" y="484" class="t l m b o">load, k_clr</text>
+    <text x="888" y="509" class="t l m b o">k_inc</text>
+    <text x="888" y="534" class="t l m b o">done</text>
+
+    <!-- ===== equations and notes ===== -->
+    <text x="20" y="580" class="t l m">D₁ = <tspan class="ov">Res</tspan>·(<tspan class="ov">Q</tspan>₁Q₀e + Q₁s) · D₀ = <tspan class="ov">Res</tspan>·(s + <tspan class="ov">Q</tspan>₁Q₀)</text>
+    <text x="20" y="600" class="t l m">en = <tspan class="ov">Q</tspan>₁Q₀ + <tspan class="ov">Q</tspan>₁s · load = k_clr = <tspan class="ov">Q</tspan>₀ · k_inc = <tspan class="ov">Q</tspan>₁Q₀ (ITER) · done = Q₁</text>
+    <text x="20" y="624" class="s l">s = start · e = (k = N−1 = 15) = k₃k₂k₁k₀ from counter4bit · dot = junction, crossing without dot = no connection · unused 10 → IDLE/DONE in one clock</text>
+    <text x="20" y="640" class="s l">load → x/y/z input-mux select · en → X/Y/Z register enable · k_clr → counter Res · k_inc → counter En · 2 D-FF, 6 AND2, 3 OR2, 1 NOT</text>
+  </g>
+</svg>

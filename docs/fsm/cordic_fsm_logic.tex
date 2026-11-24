@@ -1,0 +1,172 @@
+% CORDIC controller (cordic_fsm_iterative.svg): state assignment, K-maps, gate-level schematic.
+\documentclass[a4paper,11pt]{article}
+\usepackage[margin=18mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage[american,siunitx]{circuitikz}
+\usetikzlibrary{calc}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+% ---------- K-map helpers ----------
+\newcommand{\kc}{0.8} % cell size
+% \kmap{rows}{cols}{row labels}{col labels}{row var}{col var}{values, row-major}
+\newcommand{\kmap}[7]{%
+  \draw (0,0) rectangle (#2*\kc,-#1*\kc);
+  \foreach \i in {1,...,#1} {\draw (0,-\i*\kc) -- (#2*\kc,-\i*\kc);}
+  \foreach \j in {1,...,#2} {\draw (\j*\kc,0) -- (\j*\kc,-#1*\kc);}
+  \foreach \l [count=\i from 0] in {#3} {\node[left,font=\small] at (0,-\i*\kc-0.5*\kc) {$\l$};}
+  \foreach \l [count=\j from 0] in {#4} {\node[above,font=\small] at (\j*\kc+0.5*\kc,0) {$\l$};}
+  \draw (0,0) -- (-0.6,0.6);
+  \node[font=\small,anchor=north east,inner sep=1pt] at (-0.3,0.25) {$#5$};
+  \node[font=\small,anchor=south west,inner sep=1pt] at (-0.25,0.3) {$#6$};
+  \foreach \v [count=\k from 0] in {#7} {%
+    \pgfmathtruncatemacro{\r}{int(\k/#2)}%
+    \pgfmathtruncatemacro{\c}{mod(\k,#2)}%
+    \node at (\c*\kc+0.5*\kc,-\r*\kc-0.5*\kc) {\v};}
+}
+% \kloop[color]{r0}{c0}{r1}{c1}{inset}
+\newcommand{\kloop}[6][red]{%
+  \draw[#1,thick,rounded corners=5pt]
+    (#3*\kc+#6,-#2*\kc-#6) rectangle (#5*\kc+\kc-#6,-#4*\kc-\kc+#6);}
+
+\begin{document}
+
+\section*{CORDIC controller: K-maps and gate-level FSM}
+
+Source: \texttt{cordic\_fsm\_iterative.svg} (states IDLE, ITER, DONE; Moore outputs, IDLE
+\texttt{en} is Mealy). Inputs: $s$ = \texttt{start}, $e$ = ($k = N-1 = 15$) from the comparator of
+\texttt{counter4bit}, $e = k_3 k_2 k_1 k_0$. \texttt{Res} is synchronous, active high.
+
+\subsection*{1. State assignment}
+
+Binary encoding, 2 D flip-flops. The codes are chosen so that ITER $\to$ ITER/DONE never changes
+$Q_0$, which makes $D_0$ small. Code $10$ is unused (don't care, X).
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+State & $Q_1$ & $Q_0$ \\
+\midrule
+IDLE & 0 & 0 \\
+ITER & 0 & 1 \\
+DONE & 1 & 1 \\
+(unused) & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{2. Transition and output table}
+
+\begin{center}
+\begin{tabular}{ccccc|cc|ccccc}
+\toprule
+State & $Q_1$ & $Q_0$ & $s$ & $e$ & $D_1$ & $D_0$ & load & en & k\_clr & k\_inc & done \\
+\midrule
+IDLE & 0 & 0 & 0 & X & 0 & 0 & 1 & 0 & 1 & 0 & 0 \\
+IDLE & 0 & 0 & 1 & X & 0 & 1 & 1 & 1 & 1 & 0 & 0 \\
+ITER & 0 & 1 & X & 0 & 0 & 1 & 0 & 1 & 0 & 1 & 0 \\
+ITER & 0 & 1 & X & 1 & 1 & 1 & 0 & 1 & 0 & 1 & 0 \\
+DONE & 1 & 1 & 0 & X & 0 & 0 & X & 0 & 0 & 0 & 1 \\
+DONE & 1 & 1 & 1 & X & 1 & 1 & X & 0 & 0 & 0 & 1 \\
+--   & 1 & 0 & X & X & X & X & X & X & X & X & X \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Note: in DONE the counter holds $k = 15$, so $e = 1$ there. $D_1$ must not use the term
+$Q_0 e$ alone (it would keep DONE after \texttt{start} drops).
+
+\subsection*{3. K-maps}
+
+Next state (rows $Q_1 Q_0$, columns $s\,e$, Gray order):
+
+\begin{center}
+\begin{tikzpicture}
+  \begin{scope}
+    \kmap{4}{4}{00,01,11,10}{00,01,11,10}{Q_1Q_0}{s\,e}{0,0,0,0, 0,1,1,0, 0,0,1,1, X,X,X,X}
+    \kloop[red]{1}{1}{1}{2}{0.08}
+    \kloop[blue]{2}{2}{3}{3}{0.12}
+    \node at (1.6,-3.8) {$D_1$};
+  \end{scope}
+  \begin{scope}[xshift=6cm]
+    \kmap{4}{4}{00,01,11,10}{00,01,11,10}{Q_1Q_0}{s\,e}{0,0,1,1, 1,1,1,1, 0,0,1,1, X,X,X,X}
+    \kloop[red]{0}{2}{3}{3}{0.08}
+    \kloop[blue]{1}{0}{1}{3}{0.14}
+    \node at (1.6,-3.8) {$D_0$};
+  \end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{align}
+D_1^{*} &= \overline{Q_1}\,Q_0\,e + Q_1\,s \\
+D_0^{*} &= s + \overline{Q_1}\,Q_0
+\end{align}
+
+Outputs. \texttt{en} depends on $s$ (rows $Q_1 Q_0$, columns $s$); the others depend on the state
+only (rows $Q_1$, columns $Q_0$):
+
+\begin{center}
+\begin{tikzpicture}
+  \begin{scope}
+    \kmap{4}{2}{00,01,11,10}{0,1}{Q_1Q_0}{s}{0,1, 1,1, 0,0, X,X}
+    \kloop[red]{1}{0}{1}{1}{0.08}
+    \kloop[blue]{0}{1}{1}{1}{0.14}
+    \node at (0.8,-3.8) {en};
+  \end{scope}
+  \begin{scope}[xshift=3.3cm]
+    \kmap{2}{2}{0,1}{0,1}{Q_1}{Q_0}{1,0, X,X}
+    \kloop[red]{0}{0}{1}{0}{0.08}
+    \node at (0.8,-2.2) {load};
+  \end{scope}
+  \begin{scope}[xshift=6.3cm]
+    \kmap{2}{2}{0,1}{0,1}{Q_1}{Q_0}{1,0, X,0}
+    \kloop[red]{0}{0}{1}{0}{0.08}
+    \node at (0.8,-2.2) {k\_clr};
+  \end{scope}
+  \begin{scope}[xshift=9.3cm]
+    \kmap{2}{2}{0,1}{0,1}{Q_1}{Q_0}{0,1, X,0}
+    \kloop[red]{0}{1}{0}{1}{0.08}
+    \node at (0.8,-2.2) {k\_inc};
+  \end{scope}
+  \begin{scope}[xshift=12.3cm]
+    \kmap{2}{2}{0,1}{0,1}{Q_1}{Q_0}{0,0, X,1}
+    \kloop[red]{1}{0}{1}{1}{0.08}
+    \node at (0.8,-2.2) {done};
+  \end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{align}
+\text{ITER} &= \overline{Q_1}\,Q_0 \quad\text{(shared term)} \\
+\text{en} &= \overline{Q_1}\,Q_0 + \overline{Q_1}\,s \\
+\text{load} &= \text{k\_clr} = \overline{Q_0} \\
+\text{k\_inc} &= \overline{Q_1}\,Q_0 \\
+\text{done} &= Q_1
+\end{align}
+
+Synchronous reset, folded into the D inputs (plain D flip-flops):
+\begin{equation}
+D_1 = \overline{\text{Res}}\cdot D_1^{*}, \qquad D_0 = \overline{\text{Res}}\cdot D_0^{*}
+\end{equation}
+
+Unused code $10$: $D_1 D_0 = s\,s$, so it goes to DONE ($s=1$) or IDLE ($s=0$) after one
+clock. The FSM cannot lock up. \texttt{Res} also forces IDLE.
+
+Cost: 2 D flip-flops, 6 two-input AND, 3 two-input OR, 1 NOT ($\overline{Q}$ outputs of the
+flip-flops supply the other inversions).
+
+\newpage
+\subsection*{4. Gate-level schematic}
+
+\begin{center}
+\resizebox{\textwidth}{!}{%
+\input{cordic_fsm_schematic}}
+\end{center}
+
+$s$ = \texttt{start}, $e = k_3k_2k_1k_0$ (counter \texttt{k} $= 15$). \texttt{load} drives the
+X/Y/Z input-mux select, \texttt{en} the X/Y/Z register enable, \texttt{k\_clr} the counter
+\texttt{Res}, \texttt{k\_inc} the counter \texttt{En}. Crossing wires without a dot are not
+connected.
+
+\end{document}
