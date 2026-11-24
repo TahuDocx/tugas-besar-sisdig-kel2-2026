@@ -74,8 +74,9 @@ DONE & 1 & 1 & 1 & X & 1 & 1 & X & 0 & 0 & 0 & 1 \\
 \end{tabular}
 \end{center}
 
-Note: in DONE the counter holds $k = 15$, so $e = 1$ there. $D_1$ must not use the term
-$Q_0 e$ alone (it would keep DONE after \texttt{start} drops).
+Note: \texttt{k\_inc} = 1 on the last ITER edge, so \texttt{counter4bit} wraps $15 \to 0$ and
+$e = 0$ in DONE. $e$ is still treated as don't care there: $D_1$ uses $\overline{Q_1}Q_0e$, not
+$Q_0e$, so the DONE exit never depends on the counter value.
 
 \subsection*{3. K-maps}
 
