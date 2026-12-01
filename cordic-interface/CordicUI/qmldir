@@ -1,3 +1,9 @@
 module CordicUI
+singleton Theme 1.0 Theme.qml
+AppButton 1.0 AppButton.qml
+AppTextField 1.0 AppTextField.qml
+AppComboBox 1.0 AppComboBox.qml
+AppSpinBox 1.0 AppSpinBox.qml
+AppCheckBox 1.0 AppCheckBox.qml
 Main 1.0 Main.qml
 SimWindow 1.0 SimWindow.qml

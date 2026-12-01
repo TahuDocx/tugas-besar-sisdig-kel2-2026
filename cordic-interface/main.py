@@ -3,12 +3,15 @@ from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuickControls2 import QQuickStyle
 
 from serial_backend import SerialBackend
 from sim_backend import SimBackend
 
 if __name__ == "__main__":
+    QQuickStyle.setStyle("Basic")
     app = QGuiApplication(sys.argv)
+    app.setApplicationName("CORDIC Interface")
     engine = QQmlApplicationEngine()
     serial = SerialBackend()
     sim = SimBackend()
