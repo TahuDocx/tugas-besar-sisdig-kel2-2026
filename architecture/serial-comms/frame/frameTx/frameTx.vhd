@@ -17,7 +17,8 @@ entity frameTx is
 				TxBusy	:		in		std_logic;						-- o_BUSY dari uart_tx
 				TxStart	:		out		std_logic;						-- ke i_START uart_tx: pulsa 1 clock per byte
 				TxData	:		out		std_logic_vector (7 downto 0);	-- ke i_DATA uart_tx: byte yang dikirim
-				Busy	:		out		std_logic						-- 1 selama frame dikirim (dari Send sampai byte terakhir selesai)
+				Busy	:		out		std_logic;						-- 1 selama frame dikirim (dari Send sampai byte terakhir selesai)
+				ZDone	:		out		std_logic						-- pulsa 1 clock: byte 6 (byte rendah Zn) selesai dikirim
 				);
 end frameTx;
 
@@ -36,6 +37,8 @@ architecture rtl of frameTx is
 	signal v_tx_start	:	std_logic := '0';
 	signal v_tx_data	:	std_logic_vector (7 downto 0) := (others => '0');
 	signal v_busy		:	std_logic := '0';
+	-- pulsa satu clock saat byte 6 selesai dikirim.
+	signal v_zdone		:	std_logic := '0';
 begin
 	-- pengirim frame: kunci 8 byte saat Send, lalu kirim satu per satu dengan handshake ke uart_tx.
 	p_frame	:	process (Clk)
@@ -50,9 +53,12 @@ begin
 				v_tx_start <= '0';
 				v_tx_data <= (others => '0');
 				v_busy <= '0';
+				v_zdone <= '0';
 			else
 				-- pulsa TxStart nol kecuali di-set di keadaan S_START.
 				v_tx_start <= '0';
+				-- pulsa ZDone nol kecuali di-set di keadaan S_WAIT_LO.
+				v_zdone <= '0';
 				-- pilih perilaku menurut keadaan.
 				case v_state is
 					-- diam: Send mengunci frame dan mulai mengirim.
@@ -94,6 +100,10 @@ begin
 					when S_WAIT_LO =>
 						-- TxBusy sudah '0': kirim byte berikutnya atau selesai.
 						if (TxBusy = '0') then
+							-- byte 6 (byte data terakhir, Zn rendah) selesai: pulsakan ZDone.
+							if (v_index = 6) then
+								v_zdone <= '1';
+							end if;
 							-- byte terakhir selesai: bebaskan Busy dan kembali diam.
 							if (v_index = 7) then
 								v_busy <= '0';
@@ -115,4 +125,6 @@ begin
 	TxData <= v_tx_data;
 	-- keluarkan penanda sibuk.
 	Busy <= v_busy;
+	-- keluarkan pulsa ZDone.
+	ZDone <= v_zdone;
 end rtl;

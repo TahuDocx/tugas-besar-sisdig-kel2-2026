@@ -22,7 +22,8 @@ architecture sim of frameRx_tb is
 					Z0		:		out		std_logic_vector (15 downto 0);
 					Mode	:		out		std_logic;
 					Start	:		out		std_logic;
-					Bad		:		out		std_logic
+					Bad		:		out		std_logic;
+					Active	:		out		std_logic
 					);
 	end component;
 
@@ -41,6 +42,7 @@ architecture sim of frameRx_tb is
 	signal v_mode		:	std_logic;
 	signal v_start		:	std_logic;
 	signal v_bad		:	std_logic;
+	signal v_active		:	std_logic;
 	-- penghitung pulsa Start dan Bad (total sejak awal simulasi).
 	signal v_start_cnt	:	integer := 0;
 	signal v_bad_cnt	:	integer := 0;
@@ -58,7 +60,8 @@ begin
 		Z0		=>	v_z0,
 		Mode	=>	v_mode,
 		Start	=>	v_start,
-		Bad		=>	v_bad
+		Bad		=>	v_bad,
+		Active	=>	v_active
 	);
 
 	-- clock 20 ns (50 MHz), berhenti saat v_done.
@@ -207,6 +210,37 @@ begin
 		v_res <= '0';
 		send_frame(F2);
 		expect("R6", 1, 0, '1', x"4000", x"E000", x"0000");
+
+		-- R7: Active = 1 selama frame sedang diterima, 0 saat diam, selesai, timeout, atau reset.
+		check(v_active = '0', "R7: Active bukan 0 saat diam");
+		-- byte sampah di keadaan diam tidak membuat Active naik.
+		send_byte(x"42");
+		check(v_active = '0', "R7: Active naik oleh byte sampah");
+		-- header diterima: Active naik.
+		send_byte(x"A0");
+		check(v_active = '1', "R7: Active bukan 1 setelah header");
+		-- diam melebihi TIMEOUT_CLKS: frame dibuang, Active turun.
+		for i in 1 to 9000 loop
+			wait until rising_edge(v_clk);
+		end loop;
+		check(v_active = '0', "R7: Active bukan 0 setelah timeout");
+		-- frame utuh: Active 1 di tengah, 0 setelah byte checksum.
+		send_byte(F1(0));
+		send_byte(F1(1));
+		check(v_active = '1', "R7: Active bukan 1 di tengah frame");
+		for i in 2 to 7 loop
+			send_byte(F1(i));
+		end loop;
+		check(v_active = '0', "R7: Active bukan 0 setelah frame selesai");
+		-- reset di tengah frame: Active turun.
+		send_byte(F1(0));
+		send_byte(F1(1));
+		v_res <= '1';
+		wait until rising_edge(v_clk);
+		wait until rising_edge(v_clk);
+		v_res <= '0';
+		wait until rising_edge(v_clk);
+		check(v_active = '0', "R7: Active bukan 0 setelah reset");
 
 		-- ringkasan: PASS hanya bila tidak ada galat.
 		if (v_errors = 0) then

@@ -16,7 +16,8 @@ entity frameRx is
 				Z0		:		out		std_logic_vector (15 downto 0);	-- nilai awal z dari frame valid terakhir (Q2.14)
 				Mode	:		out		std_logic;						-- 0 = rotasi (HDR_ROTATION), 1 = vektor (HDR_VECTORING)
 				Start	:		out		std_logic;						-- pulsa 1 clock: frame valid lengkap diterima
-				Bad		:		out		std_logic						-- pulsa 1 clock: frame lengkap, checksum salah
+				Bad		:		out		std_logic;						-- pulsa 1 clock: frame lengkap, checksum salah
+				Active	:		out		std_logic						-- 1 selama frame sedang diterima (header sudah diterima, belum selesai atau timeout)
 				);
 end frameRx;
 
@@ -144,4 +145,6 @@ begin
 	Start <= v_start;
 	-- keluarkan pulsa Bad.
 	Bad <= v_bad;
+	-- Active: 1 bila indeks byte bukan 0 (frame sedang diterima).
+	Active <= '1' when (v_index /= 0) else '0';
 end rtl;

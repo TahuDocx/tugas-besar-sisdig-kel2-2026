@@ -17,6 +17,10 @@ package frameConst is
 	constant HDR_OK			:	std_logic_vector (7 downto 0) := x"B0";
 	-- header balasan: checksum permintaan salah, isi data nol.
 	constant HDR_BAD		:	std_logic_vector (7 downto 0) := x"BE";
+	-- header frame waktu: T1 dan T2 (32 bit tiap satu, dalam clock 50 MHz), dikirim setelah balasan OK.
+	constant HDR_TIME		:	std_logic_vector (7 downto 0) := x"B1";
+	-- panjang frame waktu: header + T1 (4 byte) + T2 (4 byte) + checksum.
+	constant TIME_FRAME_LEN	:	integer := 10;
 	-- batas diam: frame belum lengkap dibuang setelah 2 byte tanpa data (2 x 10 bit 8N1).
 	constant TIMEOUT_CLKS	:	integer := 2 * 10 * CLKS_PER_BIT;
 end frameConst;

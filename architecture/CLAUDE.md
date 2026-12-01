@@ -2,7 +2,9 @@
 
 VHDL for the CORDIC core (Terasic DE1). Code lives in `datapath/<entity>/<entity>.vhd` and
 `fsm/<entity>/<entity>.vhd`; datapath top is `datapath/cordicDatapath16bit/`, controller
-`fsm/cordicFsm/` (empty so far). UART in `serial-comms/uart/`.
+`fsm/cordicFsm/` (2-bit binary FSM, design in `docs/fsm/` and `cordic_fsm_schematic.svg`). UART in `serial-comms/uart/`.
+Top level `cordic16bit.vhd` (+ `_tb`), Quartus project in `quartus/` (`quartus_sh --flow compile
+cordic16bit` inside it), timing counters T1/T2 and `timeTx` in `serial-comms/frame/timeTx/`.
 
 - **Read `convention.md` (same folder) before writing or editing any `.vhd` here.** It holds the
   layout, file structure, style rules and the recorded convention deviations (Indonesian comments,
@@ -26,3 +28,11 @@ VHDL for the CORDIC core (Terasic DE1). Code lives in `datapath/<entity>/<entity
   ones. Why: cordic_datapath shared one comment across 2-3 assignments; review flagged it.
 - 2026-11-19: Synthesize for the DE1 with Quartus II 13.0sp1 (`quartus_map`); 25.1std has no
   Cyclone II support. Why: review found 25.1std cannot target EP2C20F484C7.
+- 2026-11-26: Before defining a time point on `uart_tx`/`uart_rx`, read their VHDL: `uart_tx`
+  drops `o_BUSY` at the start of the stop bit (not its end), keeps its prescaler between bytes
+  (each later byte of a frame takes ~216 clocks longer than the first), and `uart_rx.o_BUSY` is
+  `'U'` until the first reception, so detect its rising edge with `/= '1'`, not `= '0'`. Check a
+  derived time (T1) against a measurement in the testbench, never a formula. Why: expected ZDone
+  after 7 received bytes (it is 6), a T1 formula 1500 clocks off, and T1 = 0 on the first job.
+- 2026-11-24: In testbenches, wait a few ns after changing inputs before the rising clock edge.
+  Why: `e <= '1'; clk <= '1'` in one delta made the register sample old logic; 10 false FAILs.
