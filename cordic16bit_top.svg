@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 650" width="1320" height="650" font-family="Segoe UI, Arial, sans-serif">
+  <title>cordic16bit top level: planned structure</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#222"/></marker>
+    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1c5d99"/></marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9480f"/></marker>
+    <marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#222"/></marker>
+    <style>
+      .w { stroke:#222; stroke-width:1.5; fill:none; }
+      .tx { stroke:#1c5d99; stroke-width:2.2; fill:none; }
+      .rx { stroke:#d9480f; stroke-width:2.2; fill:none; }
+      .hw { fill:#f1f3f5; stroke:#222; stroke-width:1.4; }
+      .fr { fill:#e7f0fb; stroke:#1c5d99; stroke-width:1.5; }
+      .core { fill:#fff4e6; stroke:#d9480f; stroke-width:1.6; }
+      .glue { fill:#ffffff; stroke:#222; stroke-width:1.3; stroke-dasharray:5 3; }
+      .t { font-size:12px; fill:#222; text-anchor:middle; }
+      .s { font-size:10.5px; fill:#444; text-anchor:middle; }
+      .l { text-anchor:start; }
+      .r { text-anchor:end; }
+      .b { font-weight:700; }
+      .m { font-family:Consolas, monospace; }
+      .p { font-size:10.5px; fill:#222; font-family:Consolas, monospace; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>
+
+  <text x="20" y="26" font-size="18" font-weight="700" fill="#222">cordic16bit: top-level structure (planned)</text>
+  <text x="20" y="44" font-size="12" fill="#444">architecture/cordic16bit.vhd is still empty · wiring from DRAFT.MD gap 1 · port names from each entity · X0…Zn are 16-bit Q2.14, RxByte/TxData 8-bit, K 4-bit</text>
+
+  <!-- ===== top-level entity ===== -->
+  <rect x="90" y="70" width="1210" height="530" rx="8" fill="#fcfcfd" stroke="#222" stroke-width="2"/>
+  <text x="104" y="90" class="t l b m">cordic16bit</text>
+
+  <!-- external ports -->
+  <text x="22" y="143" class="t l b m">Rx</text>
+  <text x="22" y="166" class="s l m">PIN_B13</text>
+  <text x="22" y="178" class="s l">GPIO_0[1]</text>
+  <text x="22" y="504" class="t l b m">Tx</text>
+  <text x="22" y="531" class="s l m">PIN_A13</text>
+  <text x="22" y="543" class="s l">GPIO_0[0]</text>
+  <text x="22" y="293" class="t l b m">Clk</text>
+  <text x="22" y="316" class="s l">CLOCK_50</text>
+  <text x="22" y="328" class="s l m">PIN_L1</text>
+  <text x="22" y="343" class="t l b m">KEY0</text>
+  <text x="22" y="366" class="s l m">PIN_R22</text>
+  <line class="w" x1="20" y1="300" x2="88" y2="300" marker-end="url(#a)"/>
+  <line class="w" x1="20" y1="350" x2="88" y2="350" marker-end="url(#a)"/>
+  <text x="100" y="304" class="s l">Clk (50 MHz) → every block</text>
+  <text x="100" y="346" class="s l">Res (sync, active high) → frameRx,</text>
+  <text x="100" y="360" class="s l">frameTx, FSM, datapath, counter</text>
+  <text x="100" y="378" class="s l">Res = not KEY0 (active-low button),</text>
+  <text x="100" y="392" class="s l">through a 2-FF synchronizer on Clk</text>
+  <text x="100" y="410" class="s l">status LEDs: LEDG/LEDR (see DRAFT.MD gap 1)</text>
+
+  <!-- ===== receive row ===== -->
+  <rect x="140" y="115" width="160" height="90" rx="6" class="hw"/>
+  <text x="220" y="133" class="t b m">uart_rx</text>
+  <text x="146" y="154" class="p">i_RX</text>
+  <text x="294" y="144" class="p r">o_VALID</text>
+  <text x="294" y="179" class="p r">o_BYTE</text>
+  <text x="220" y="222" class="s m">i_log_ADDR = x"00"</text>
+  <text x="220" y="236" class="s">o_DATA, o_BUSY, o_sig_CRRP_DATA open</text>
+
+  <rect x="360" y="105" width="170" height="200" rx="6" class="fr"/>
+  <text x="445" y="123" class="t b m">frameRx</text>
+  <text x="445" y="137" class="s">8-byte request</text>
+  <text x="366" y="144" class="p">RxValid</text>
+  <text x="366" y="179" class="p">RxByte</text>
+  <text x="524" y="134" class="p r">X0</text>
+  <text x="524" y="154" class="p r">Y0</text>
+  <text x="524" y="174" class="p r">Z0</text>
+  <text x="524" y="194" class="p r">Mode</text>
+  <text x="524" y="244" class="p r">Start</text>
+  <text x="524" y="284" class="p r">Bad</text>
+
+  <rect x="980" y="105" width="200" height="200" rx="6" class="core"/>
+  <text x="1080" y="123" class="t b m">cordicDatapath16bit</text>
+  <text x="1080" y="137" class="s">add/sub · shifter · atanh LUT</text>
+  <text x="986" y="134" class="p">X0</text>
+  <text x="986" y="154" class="p">Y0</text>
+  <text x="986" y="174" class="p">Z0</text>
+  <text x="986" y="194" class="p">Mode</text>
+  <text x="986" y="234" class="p">Load</text>
+  <text x="986" y="254" class="p">En</text>
+  <text x="1000" y="298" class="p" style="text-anchor:middle">K</text>
+  <text x="1174" y="154" class="p r">Xn</text>
+  <text x="1174" y="179" class="p r">Yn</text>
+  <text x="1174" y="204" class="p r">Zn</text>
+
+  <!-- ===== control row ===== -->
+  <rect x="600" y="320" width="170" height="120" rx="6" class="core"/>
+  <text x="685" y="338" class="t b m">cordicFsm</text>
+  <text x="606" y="354" class="p">Start</text>
+  <text x="764" y="344" class="p r">Load</text>
+  <text x="764" y="364" class="p r">En</text>
+  <text x="764" y="389" class="p r">KInc</text>
+  <text x="764" y="409" class="p r">KClr</text>
+  <text x="740" y="434" class="p" style="text-anchor:middle">K</text>
+  <text x="685" y="370" class="s">v_klast = k₃k₂k₁k₀ inside</text>
+  <text x="685" y="383" class="s">(k = 15, AND4)</text>
+  <text x="674" y="434" class="p">Done</text>
+
+  <rect x="860" y="370" width="110" height="60" rx="6" class="core"/>
+  <text x="866" y="389" class="p">En</text>
+  <text x="866" y="419" class="p">Res</text>
+  <text x="922" y="398" class="t b m">counter4bit</text>
+  <text x="964" y="419" class="p r">Count</text>
+  <text x="915" y="445" class="s m">Res = KClr or Res</text>
+
+  <rect x="600" y="466" width="170" height="50" rx="4" class="glue"/>
+  <text x="685" y="486" class="s m">Send = Done or Bad</text>
+  <text x="685" y="503" class="s m">Ok = not Bad</text>
+
+  <!-- ===== transmit row ===== -->
+  <rect x="350" y="460" width="170" height="125" rx="6" class="fr"/>
+  <text x="435" y="515" class="t b m">frameTx</text>
+  <text x="435" y="532" class="s">8-byte reply</text>
+  <text x="435" y="545" class="s">Busy open</text>
+  <text x="356" y="484" class="p">TxStart</text>
+  <text x="356" y="509" class="p">TxData</text>
+  <text x="356" y="545" class="p">TxBusy</text>
+  <text x="514" y="484" class="p r">Send</text>
+  <text x="514" y="504" class="p r">Ok</text>
+  <text x="514" y="529" class="p r">Zn</text>
+  <text x="514" y="549" class="p r">Yn</text>
+  <text x="514" y="569" class="p r">Xn</text>
+
+  <rect x="130" y="470" width="170" height="90" rx="6" class="hw"/>
+  <text x="215" y="500" class="t b m">uart_tx</text>
+  <text x="136" y="519" class="p">o_TX_LINE</text>
+  <text x="294" y="484" class="p r">i_START</text>
+  <text x="294" y="509" class="p r">i_DATA</text>
+  <text x="294" y="545" class="p r">o_BUSY</text>
+
+  <!-- ===== wires (drawn after the boxes so arrowheads stay on top) ===== -->
+  <!-- request path -->
+  <line class="tx" x1="20" y1="150" x2="138" y2="150" marker-end="url(#ab)"/>
+  <line class="tx" x1="300" y1="140" x2="358" y2="140" marker-end="url(#ab)"/>
+  <line class="tx" x1="300" y1="175" x2="358" y2="175" marker-end="url(#ab)"/>
+  <line class="tx" x1="530" y1="130" x2="978" y2="130" marker-end="url(#ab)"/>
+  <line class="tx" x1="530" y1="150" x2="978" y2="150" marker-end="url(#ab)"/>
+  <line class="tx" x1="530" y1="170" x2="978" y2="170" marker-end="url(#ab)"/>
+  <line class="tx" x1="530" y1="190" x2="978" y2="190" marker-end="url(#ab)"/>
+
+  <!-- control -->
+  <polyline class="w" points="530,240 560,240 560,350 598,350" marker-end="url(#a)"/>
+  <polyline class="w" points="530,280 545,280 545,450 640,450 640,464" marker-end="url(#a)"/>
+  <polyline class="w" points="770,340 800,340 800,230 978,230" marker-end="url(#a)"/>
+  <polyline class="w" points="770,360 820,360 820,250 978,250" marker-end="url(#a)"/>
+  <line class="w" x1="770" y1="385" x2="858" y2="385" marker-end="url(#a)"/>
+  <polyline class="w" points="770,405 835,405 835,415 858,415" marker-end="url(#a)"/>
+  <!-- K = counter4bit Count: to the datapath (up) and to the FSM (down, KLast is made inside) -->
+  <polyline class="w" style="stroke-width:3.2" points="970,415 1000,415 1000,307" marker-end="url(#ak)"/>
+  <polyline class="w" style="stroke-width:3.2" points="1000,415 1000,458 740,458 740,442" marker-end="url(#ak)"/>
+  <line class="w" x1="994" y1="356" x2="1006" y2="344"/>
+  <text x="1012" y="354" class="s l m">4</text>
+  <line class="w" x1="864" y1="464" x2="876" y2="452"/>
+  <text x="870" y="474" class="s m">4</text>
+  <circle cx="1000" cy="415" r="4" fill="#222"/>
+  <text x="1008" y="390" class="p">K</text>
+  <line class="w" x1="685" y1="440" x2="685" y2="464" marker-end="url(#a)"/>
+  <line class="w" x1="600" y1="480" x2="522" y2="480" marker-end="url(#a)"/>
+  <line class="w" x1="600" y1="500" x2="522" y2="500" marker-end="url(#a)"/>
+
+  <!-- reply path -->
+  <polyline class="rx" points="1180,150 1260,150 1260,565 522,565" marker-end="url(#ao)"/>
+  <polyline class="rx" points="1180,175 1240,175 1240,545 522,545" marker-end="url(#ao)"/>
+  <polyline class="rx" points="1180,200 1220,200 1220,525 522,525" marker-end="url(#ao)"/>
+  <line class="w" x1="350" y1="480" x2="302" y2="480" marker-end="url(#a)"/>
+  <line class="rx" x1="350" y1="505" x2="302" y2="505" marker-end="url(#ao)"/>
+  <line class="w" x1="300" y1="541" x2="348" y2="541" marker-end="url(#a)"/>
+  <line class="rx" x1="130" y1="515" x2="20" y2="515" marker-end="url(#ao)"/>
+
+  <!-- legend -->
+  <line class="tx" x1="20" y1="630" x2="50" y2="630" marker-end="url(#ab)"/>
+  <text x="58" y="634" class="s l">request data (laptop → core)</text>
+  <line class="rx" x1="240" y1="630" x2="270" y2="630" marker-end="url(#ao)"/>
+  <text x="278" y="634" class="s l">reply data (core → laptop)</text>
+  <line class="w" x1="450" y1="630" x2="480" y2="630" marker-end="url(#a)"/>
+  <text x="488" y="634" class="s l">control (1-bit)</text>
+  <rect x="590" y="623" width="30" height="14" rx="3" class="glue"/>
+  <text x="628" y="634" class="s l">glue logic written in cordic16bit itself</text>
+  <line class="w" style="stroke-width:3.2" x1="850" y1="630" x2="880" y2="630"/>
+  <line class="w" x1="859" y1="636" x2="871" y2="624"/>
+  <text x="888" y="634" class="s l">bus, width marked (K = 4 bit)</text>
+</svg>

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 470" width="1320" height="470" font-family="Segoe UI, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1386 470" width="1386" height="470" font-family="Segoe UI, Arial, sans-serif">
   <title>System overview: laptop controller software and DE1 FPGA CORDIC core over UART</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#222"/></marker>
@@ -25,7 +25,7 @@
   <rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>
 
   <text x="20" y="26" font-size="18" font-weight="700" fill="#222">System overview: laptop controller ↔ FPGA CORDIC core</text>
-  <text x="20" y="44" font-size="12" fill="#444">Laptop sends the start values X0, Y0, Z0, Mode (0 = rotation, 1 = vectoring) and start over UART, the DE1 runs the hyperbolic CORDIC, Xn, Yn, Zn come back over the same link · frame format provisional (serial_codec.py)</text>
+  <text x="20" y="44" font-size="12" fill="#444">Laptop sends X0, Y0, Z0, Mode (0 = rotation, 1 = vectoring) in an 8-byte frame with XOR checksum · the DE1 runs the hyperbolic CORDIC · Xn, Yn, Zn come back · post-processing (exp, ln, √) on the laptop</text>
 
   <!-- ===== laptop ===== -->
   <rect x="60" y="62" width="370" height="300" rx="12" fill="#2b2b2b"/>
@@ -40,8 +40,9 @@
   <text x="245" y="163" class="s">enter t, pick function · show result</text>
 
   <rect x="94" y="200" width="302" height="48" rx="6" class="sw"/>
-  <text x="245" y="220" class="t b m">serial_codec.py</text>
-  <text x="245" y="236" class="s">encode X0, Y0, Z0, Mode, start · decode Xn, Yn, Zn</text>
+  <text x="245" y="218" class="t b m">fpga_job.py · serial_codec.py</text>
+  <text x="245" y="232" class="s">f, t → X0, Y0, Z0, Mode → 8-byte frame</text>
+  <text x="245" y="244" class="s">reply → Xn, Yn, Zn → post-process → f(t)</text>
 
   <rect x="94" y="272" width="302" height="52" rx="6" class="sw"/>
   <text x="245" y="293" class="t b m">serial_backend.py</text>
@@ -54,53 +55,65 @@
   <line class="rx" x1="280" y1="270" x2="280" y2="250" marker-end="url(#ao)"/>
 
   <!-- ===== DE1 board ===== -->
-  <rect x="650" y="110" width="652" height="282" rx="10" fill="#e9f5ec" stroke="#2f7d32" stroke-width="1.8"/>
+  <rect x="650" y="110" width="718" height="282" rx="10" fill="#e9f5ec" stroke="#2f7d32" stroke-width="1.8"/>
   <text x="666" y="132" font-size="13" font-weight="700" fill="#2f7d32">Terasic DE1 board</text>
 
   <rect x="670" y="210" width="72" height="160" rx="5" class="hw"/>
-  <text x="706" y="271" class="t b">GPIO</text>
-  <text x="706" y="286" class="t b">header</text>
-  <text x="706" y="306" class="s">3.3 V LVTTL</text>
-  <text x="706" y="320" class="s">pins TBD</text>
+  <text x="706" y="258" class="t b">GPIO_0</text>
+  <text x="706" y="273" class="t b">JP1</text>
+  <text x="706" y="291" class="s">3.3 V LVTTL</text>
+  <text x="706" y="309" class="s m">1: Tx A13</text>
+  <text x="706" y="323" class="s m">2: Rx B13</text>
+  <text x="706" y="337" class="s m">12: GND</text>
 
   <!-- FPGA chip -->
-  <rect x="764" y="150" width="522" height="220" rx="6" fill="#ffffff" stroke="#222" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <rect x="764" y="150" width="588" height="220" rx="6" fill="#ffffff" stroke="#222" stroke-width="1.4" stroke-dasharray="5 3"/>
   <text x="780" y="172" font-size="12" font-weight="700" fill="#222">FPGA: Cyclone II EP2C20F484C7</text>
 
-  <!-- uart (uart.vhd) wraps rx and tx -->
-  <rect x="780" y="188" width="170" height="164" rx="8" fill="#f8f9fa" stroke="#222" stroke-width="1.6"/>
-  <text x="865" y="208" class="t b m">uart <tspan class="s">(uart.vhd)</tspan></text>
+  <!-- serial link: UART byte layer + 8-byte frame layer (serial-comms/) -->
+  <rect x="780" y="188" width="236" height="164" rx="8" fill="#f8f9fa" stroke="#222" stroke-width="1.6"/>
+  <text x="898" y="208" class="t b">serial link <tspan class="s m">(serial-comms/)</tspan></text>
 
-  <rect x="796" y="222" width="138" height="44" rx="5" class="hw"/>
-  <text x="865" y="241" class="t b m">uart_rx</text>
-  <text x="865" y="257" class="s">serial line → byte</text>
+  <rect x="796" y="222" width="92" height="44" rx="5" class="hw"/>
+  <text x="842" y="241" class="t b m">uart_rx</text>
+  <text x="842" y="257" class="s">line → byte</text>
+  <rect x="908" y="222" width="92" height="44" rx="5" class="hw"/>
+  <text x="954" y="241" class="t b m">frameRx</text>
+  <text x="954" y="257" class="s">check XOR</text>
 
-  <rect x="796" y="290" width="138" height="44" rx="5" class="hw"/>
-  <text x="865" y="309" class="t b m">uart_tx</text>
-  <text x="865" y="325" class="s">byte → serial line</text>
+  <rect x="796" y="290" width="92" height="44" rx="5" class="hw"/>
+  <text x="842" y="309" class="t b m">uart_tx</text>
+  <text x="842" y="325" class="s">byte → line</text>
+  <rect x="908" y="290" width="92" height="44" rx="5" class="hw"/>
+  <text x="954" y="309" class="t b m">frameTx</text>
+  <text x="954" y="325" class="s">B0 ok / BE bad</text>
 
   <!-- CORDIC core: FSM on top, datapath below -->
-  <rect x="1030" y="188" width="240" height="164" rx="8" class="core"/>
-  <text x="1150" y="208" class="t b">CORDIC core</text>
-  <text x="1150" y="222" class="s">hyperbolic, iterative · 16-bit Q2.14</text>
-  <rect x="1046" y="234" width="208" height="40" rx="5" class="sub"/>
-  <text x="1150" y="251" class="t b">FSM controller</text>
-  <text x="1150" y="266" class="s m">cordicFsm</text>
-  <rect x="1046" y="298" width="208" height="38" rx="5" class="sub"/>
-  <text x="1150" y="314" class="t b">Datapath</text>
-  <text x="1150" y="329" class="s">add/sub · shifter · atanh LUT · x/y/z regs</text>
-  <line class="w" x1="1120" y1="274" x2="1120" y2="296" marker-end="url(#a)"/>
-  <line class="w" x1="1180" y1="298" x2="1180" y2="276" marker-end="url(#a)"/>
-  <text x="1104" y="290" class="s">ctrl</text>
-  <text x="1187" y="290" class="s l">k</text>
+  <rect x="1096" y="188" width="240" height="164" rx="8" class="core"/>
+  <text x="1216" y="208" class="t b">CORDIC core</text>
+  <text x="1216" y="222" class="s">hyperbolic, iterative · 16-bit Q2.14</text>
+  <rect x="1112" y="234" width="208" height="40" rx="5" class="sub"/>
+  <text x="1216" y="251" class="t b">FSM controller</text>
+  <text x="1216" y="266" class="s m">cordicFsm</text>
+  <rect x="1112" y="298" width="208" height="38" rx="5" class="sub"/>
+  <text x="1216" y="314" class="t b">Datapath + k counter</text>
+  <text x="1216" y="329" class="s">add/sub · shifter · atanh LUT · x/y/z regs</text>
+  <line class="w" x1="1186" y1="274" x2="1186" y2="296" marker-end="url(#a)"/>
+  <line class="w" x1="1246" y1="298" x2="1246" y2="276" marker-end="url(#a)"/>
+  <text x="1170" y="290" class="s">ctrl</text>
+  <text x="1253" y="290" class="s l">K</text>
 
   <!-- on-chip flow -->
-  <line class="tx" x1="934" y1="244" x2="1028" y2="244" marker-end="url(#ab)"/>
-  <text x="990" y="237" class="s">X0, Y0, Z0</text>
-  <text x="990" y="258" class="s">Mode, start</text>
-  <line class="rx" x1="1030" y1="312" x2="936" y2="312" marker-end="url(#ao)"/>
-  <text x="990" y="305" class="s">Xn, Yn, Zn</text>
-  <text x="990" y="326" class="s">done</text>
+  <line class="tx" x1="888" y1="244" x2="906" y2="244" marker-end="url(#ab)"/>
+  <line class="rx" x1="908" y1="312" x2="890" y2="312" marker-end="url(#ao)"/>
+  <line class="w" x1="980" y1="266" x2="980" y2="288" marker-end="url(#a)"/>
+  <text x="986" y="281" class="s l">Bad</text>
+  <line class="tx" x1="1000" y1="244" x2="1094" y2="244" marker-end="url(#ab)"/>
+  <text x="1056" y="237" class="s">X0, Y0, Z0</text>
+  <text x="1056" y="258" class="s">Mode, start</text>
+  <line class="rx" x1="1096" y1="312" x2="1002" y2="312" marker-end="url(#ao)"/>
+  <text x="1056" y="305" class="s">Xn, Yn, Zn</text>
+  <text x="1056" y="326" class="s">done</text>
 
   <!-- header <-> uart -->
   <line class="tx" x1="742" y1="244" x2="794" y2="244" marker-end="url(#ab)"/>
@@ -121,9 +134,11 @@
   <text x="620" y="274" class="s">TXD</text>
   <text x="620" y="304" class="s">RXD</text>
   <text x="620" y="334" class="s">GND</text>
-  <text x="520" y="252" class="t b cb">TX: X0, Y0, Z0, Mode, start</text>
-  <text x="520" y="366" class="t b co">RX: Xn, Yn, Zn</text>
-  <text x="548" y="381" class="s">jumper wires · UART 115200 8N1</text>
+  <text x="525" y="238" class="t b cb">TX: request (8 bytes)</text>
+  <text x="525" y="252" class="s">A0/A1 (Mode) · X0 · Y0 · Z0 · XOR</text>
+  <text x="525" y="366" class="t b co">RX: reply (8 bytes)</text>
+  <text x="525" y="380" class="s">B0/BE · Xn · Yn · Zn · XOR</text>
+  <text x="552" y="396" class="s">jumper wires · UART 115200 8N1</text>
 
   <!-- ===== programming link ===== -->
   <polyline class="d" points="245,388 245,430 720,430 720,394" marker-end="url(#a)"/>

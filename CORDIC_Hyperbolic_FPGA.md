@@ -1,8 +1,8 @@
 # CORDIC Hyperbolic on FPGA — Implementation Compendium
 
-As of 2026-11-10. Compiled from the papers in `papers/`, the course textbooks in `../` (section 7), and a bit-exact sweep of `cordic-sim/cordic.js`.
+As of 2026-11-10, parameters updated to the project choice on 2026-11-26. Compiled from the papers in `papers/`, the course textbooks in `../` (section 7), and a bit-exact sweep of `cordic-sim/cordic.js`.
 
-**Recommendation:** use an **18-bit Q2.16 datapath (16 fraction bits) with 18 iterations**. On all six functions (cosh, sinh, exp, atanh, ln, sqrt) the worst case is **≥ 12.3 bits** of accuracy. The cheaper option is 16-bit Q2.14 with 16 iterations, which gives ≥ 10.3 bits.
+**Project choice (updated 2026-11-26):** a **16-bit Q2.14 datapath (14 fraction bits) with 16 iterations**. On all six functions (cosh, sinh, exp, atanh, ln, sqrt) the worst case is **≥ 10.3 bits** of accuracy (weakest: ln). It matches the 16-bit registers, adders and shifters of the VHDL datapath (`architecture/datapath/`). If ≥ 12.3 bits are needed, use an 18-bit Q2.16 datapath with 18 iterations (this compendium's original recommendation); the tables below keep both.
 
 ---
 
@@ -96,8 +96,8 @@ How the sweep measures accuracy:
 | Target accuracy | Fraction bits F | Iterations n | x, y, z width (2 int + F) | Measured worst (bits) | Weakest function |
 | --- | --- | --- | --- | --- | --- |
 | 8 bit | 12 | 12 | 14 (Q2.12) | 8.3 | atanh |
-| 10 bit | 14 | 16 | 16 (Q2.14) | 10.3 | ln |
-| **12 bit** | **16** | **18** | **18 (Q2.16)** | **12.3** | exp |
+| **10 bit (project)** | **14** | **16** | **16 (Q2.14)** | **10.3** | **ln** |
+| 12 bit | 16 | 18 | 18 (Q2.16) | 12.3 | exp |
 | 14 bit | 18 | 20 | 20 (Q2.18) | 14.1 | ln |
 | 16 bit | 20 | 22 | 22 (Q2.20) | 15.8 | ln |
 | 18 bit | 22 | 24 | 24 (Q2.22) | 18.1 | sqrt |
@@ -112,7 +112,7 @@ How the sweep measures accuracy:
 | sqrt (raw) | 2.55 | Q3 → Q2 with range reduction |
 | ln (raw) | 10.30 | Q5 → Q2 with range reduction |
 
-The output adder for exp = x + y reaches 3.06 at t = 1.118, so give that adder alone one extra bit.
+The output adder for exp = x + y reaches 3.06 at t = 1.118, beyond the Q2 range. In this project that sum is formed on the laptop (post-processing in `cordic-interface/fpga_job.py`), so the FPGA needs no extra bit; an on-chip adder would need one.
 
 ### Z path
 
@@ -124,8 +124,8 @@ Past n = F + 2, each extra stage adds truncation error but no new angle resoluti
 
 ### Cross-check against the papers
 
-- **[MB] guard-bit rule:** b + log2(b) fraction bits. For b = 12 that is 15.6, so F = 16. Matches.
-- **[ZZ]** (citing Dawid–Meyr 1996): x,y width = b + 2 + log2(b). For b = 12 that is 17.6, so 18 bits = Q2.16. Matches.
+- **[MB] guard-bit rule:** b + log2(b) fraction bits. For b = 12 that is 15.6, so F = 16. Matches. For the project's b = 10 it is 13.3, so F = 14. Matches.
+- **[ZZ]** (citing Dawid–Meyr 1996): x,y width = b + 2 + log2(b). For b = 12 that is 17.6, so 18 bits = Q2.16. Matches. For the project's b = 10 it is 15.3, so 16 bits = Q2.14. Matches.
 - **[DM]:** the last shift should equal W, plus about log2(n) LSB guard bits for rounding. Consistent with F − 4.
 - **[MB] Fig. 2.44** is more pessimistic. It reports 10 bits from a 21-bit x/y path with 18 iterations, or 24 bits with 14. Its test range and error metric are not stated. Check your final HDL against the model.
 
@@ -183,7 +183,15 @@ To support both modes in one datapath [ZZ]:
 - Add a trajectory bit `t` (1 = circular, 0 = hyperbolic) and a `mode` bit (1 = vectoring).
 - Two ROMs supply the angles: atanh(2^−i) for hyperbolic mode and atan(2^−i) for circular mode.
 
-### Atanh table, Q2.16 (value × 2^16, rounded)
+### Atanh table, Q2.14 (project: value × 2^14, rounded)
+
+As in `architecture/datapath/lut16bit4sel/lutConst.vhd` (`ATANH_LUT`, addressed by k = 0 … 15):
+
+| shift | 1 | 2 | 3 | 4 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 13 | 14 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| value | 9000 | 4185 | 2059 | 1025 | 1025 | 512 | 256 | 128 | 64 | 32 | 16 | 8 | 4 | 2 | 2 | 1 |
+
+### Atanh table, Q2.16 (18-iteration option: value × 2^16, rounded)
 
 Generated with `cordic.js`:
 
@@ -209,7 +217,7 @@ module hcordic_stage #(parameter W = 18, S = 1, A = 35999, ROT = 1) (
 endmodule
 ```
 
-Instantiate 18 stages with S = 1,2,3,4,4,5,…,13,13,14,15,16, taking A from the table above.
+The sketch uses the 18-bit option. For the project format set W = 16 and take A from the Q2.14 table: instantiate 16 stages with S = 1,2,3,4,4,5,…,13,13,14. (The project core is iterative, not pipelined: one such stage, reused 16 times.)
 
 ---
 
@@ -217,25 +225,25 @@ Instantiate 18 stages with S = 1,2,3,4,4,5,…,13,13,14,15,16, taking A from the
 
 | Parameter | Value |
 | --- | --- |
-| Number format | Two's complement, Q2.16 (18 bits) for x, y, z |
-| Iterations | 18 (shifts 1…16 with 4 and 13 repeated) |
-| 1/K preload | 79135 (0x1351F) |
-| Input range (raw) | \|t\| ≤ 1.118 (rotation), \|a\| ≤ 0.807 (atanh) |
+| Number format | Two's complement, Q2.14 (16 bits) for x, y, z |
+| Iterations | 16 (shifts 1…14 with 4 and 13 repeated) |
+| 1/K preload | 19784 (0x4D48) |
+| Input range (raw) | \|t\| ≤ 1.118 (rotation), \|a\| ≤ 0.807 (atanh); Σ atanh(2^−s) = 1.1181 for these 16 shifts |
 | Range reduction | Needed for exp outside ±1.118 and for ln/sqrt outside the table in section 3 |
-| Expected accuracy | ≥ 12.3 bits worst case (cosh 13.2, sinh 13.2, exp 12.3, atanh 12.8, ln 12.5, sqrt 12.5) |
-| Architecture | Iterative if area matters (≈3 adders + 2 barrel shifters + 18-word ROM); pipelined if 1 result/clock is needed (≈54 add/subs of 18 bits, ≈972 FFs, estimate) |
-| Budget option | Q2.14, 16 iterations, ≥ 10.3 bits |
+| Expected accuracy | ≥ 10.3 bits worst case over the six functions (weakest: ln; section 4) |
+| Architecture | Iterative (project): 3 add/subs + 2 barrel shifters + 16-word ROM, 17 clocks per result (1 load + 16 iterations). Pipelined only if 1 result/clock is needed |
+| Higher-accuracy option | Q2.16, 18 iterations, 1/K = 79135 (0x1351F), ≥ 12.3 bits (cosh 13.2, sinh 13.2, exp 12.3, atanh 12.8, ln 12.5, sqrt 12.5) |
 
 ### Verification plan (TDD)
 
-1. **Golden vectors:** run `cordic.js` in fixed mode with `{frac: 16, width: 18}` and n = 18 to export (input, x, y, z) per stage. The model is bit-exact integer math, so the HDL must match it **exactly**, not merely approximately.
+1. **Golden vectors:** run `cordic.js` in fixed mode with `{frac: 14, width: 16}` and n = 16 to export (input, x, y, z) per stage. The model is bit-exact integer math, so the HDL must match it **exactly**, not merely approximately.
 2. **Testbench:** read the vectors, drive the core, and assert equality at every stage. A per-stage mismatch locates the faulty iteration directly.
 3. **Edge cases:**
    - t = ±1.118 and ±1.2 (out of range must be flagged).
    - The repeated stages 4 and 13.
    - Overflow wrap at the Q2 limit.
    - w at the ln/sqrt domain edges.
-4. **Accuracy check:** compare the HDL output against `Math.cosh`, `Math.log`, etc. and confirm the worst case is ≥ 12 bits across the full input grid.
+4. **Accuracy check:** compare the HDL output against `Math.cosh`, `Math.log`, etc. and confirm the worst case is ≥ 10 bits across the full input grid (≥ 12 bits for the 18-iteration option).
 5. **Synthesis:** record LUTs, FFs and Fmax for both architectures, to compare with [BG] and [MB].
 
 ---
@@ -246,16 +254,16 @@ The CORDIC core is built from five standard blocks: registers, adder/subtractors
 
 | Block | What the CORDIC needs | Textbook guidance |
 | --- | --- | --- |
-| Number format | Q2.16 two's complement | Fixed-point numbers use the same circuits as integers; the binary point is only a convention [BV 3.7.1]. Use plain `signed` adders and registers |
+| Number format | Q2.14 two's complement | Fixed-point numbers use the same circuits as integers; the binary point is only a convention [BV 3.7.1]. Use plain `signed` adders and registers |
 | Arithmetic right shift | `x >>> s` must copy the sign bit into the vacated MSBs | SRA "performs the sign extension by replicating the sign bit" [BV]. A logical shift (zero-fill) of a negative y gives a large positive number and the CORDIC diverges. Declare regs `signed` in Verilog and use `>>>`; in VHDL use `shift_right` on `signed` |
 | Add/subtract | x ± (y >>> s), steered by d | Add/sub unit = adder with B XOR sub and carry-in = sub [BV 3.3.3]. The CORDIC direction bit d drives `sub` directly |
-| Fast adder | 18-bit add in one clock | FPGAs include dedicated fast-carry circuitry [BV 3.4]. Write `a + b` and let synthesis map it to the carry chain; do not hand-build a carry-lookahead adder |
+| Fast adder | 16-bit add in one clock | FPGAs include dedicated fast-carry circuitry [BV 3.4]. Write `a + b` and let synthesis map it to the carry chain; do not hand-build a carry-lookahead adder |
 | Overflow detect | Flag out-of-range inputs | Overflow occurs when both operands have the same sign and the sum has a different sign [BV 3.3.5]. One XOR per adder; matches the `overflow` flag in `cordic.js` |
-| Barrel shifter (iterative core only) | Shift by 1…16 | A cascade of log2 stages of 2:1 muxes (shift by 1, 2, 4, 8, ...) halves the parts count and loading compared with one big mux per bit, at the cost of more levels of delay [WK 6.1.1, Fig. 6-2, Tab. 6-1]. For 1…16 that is 5 stages × 18 bits = 90 2:1 muxes per shifter, 180 for x and y |
+| Barrel shifter (iterative core only) | Shift by 1…14 | A cascade of log2 stages of 2:1 muxes (shift by 1, 2, 4, 8, ...) halves the parts count and loading compared with one big mux per bit, at the cost of more levels of delay [WK 6.1.1, Fig. 6-2, Tab. 6-1]. For 1…14 that is 4 stages × 16 bits = 64 2:1 muxes per shifter, 128 for x and y (`shifter16bit`, 4-bit shift amount) |
 | Shifter coding style | Predictable synthesis | Wakerly writes the shifter as one `if` per stage so synthesis builds exactly that cascade, rather than relying on a loop with a variable range [WK Tab. 6-18] |
-| Angle + shift ROM | 18 words: atanh(2^−s) (18 bits) and s (5 bits) | ROM as a truth table addressed by the iteration counter [MC 7.5]. On an FPGA a `case` statement infers it in LUTs |
-| Controller | Load → 18 iterations → done | Datapath + controller designed from an ASM/ASMD chart [BV Ch. 7, MC Ch. 8]. Structurally identical to the sequential shift-and-add multiplier: a counter, a done flag, and registers that update every clock [MC 8.7–8.9, BV Fig. 7.23] |
-| State encoding | 3 states | One-hot suits register-rich FPGAs and often gives simpler next-state logic [MC 5] |
+| Angle + shift ROM | 16 words: atanh(2^−s) (16 bits) and s (4 bits), `lut16bit4sel` + `lutConst` | ROM as a truth table addressed by the iteration counter [MC 7.5]. On an FPGA a `case` statement infers it in LUTs |
+| Controller | Load → 16 iterations → done | Datapath + controller designed from an ASM/ASMD chart [BV Ch. 7, MC Ch. 8]. Structurally identical to the sequential shift-and-add multiplier: a counter, a done flag, and registers that update every clock [MC 8.7–8.9, BV Fig. 7.23] |
+| State encoding | 3 states | One-hot suits register-rich FPGAs and often gives simpler next-state logic [MC 5]. The project uses 2-bit binary (IDLE 00, ITER 01, DONE 11; `cordicFsm`, `docs/fsm/`) so that D₀ stays small |
 | Timing | Fmax | T_min = t_cQ + t_logic + t_su over every flip-flop-to-flip-flop path [BV 5.15]. Iterative: t_logic = 5 mux levels + adder + register mux. Pipelined: t_logic = one adder, hence the higher Fmax in [DM Tab. 24.3] |
 
 ### Iterative core: ASM chart
@@ -265,28 +273,27 @@ stateDiagram-v2
     [*] --> IDLE
     IDLE --> IDLE: start = 0
     IDLE --> ITER: start = 1 / load x0, y0, z0, k <= 0
-    ITER --> ITER: k < 17 / x, y, z <= next, k <= k + 1
-    ITER --> DONE: k = 17 / x, y, z <= next
+    ITER --> ITER: k < 15 / x, y, z <= next, k <= k + 1
+    ITER --> DONE: k = 15 / x, y, z <= next
     DONE --> IDLE: done = 1 for one clock
 ```
 
-The ROM is addressed by k, not by the shift amount. With k counting from 0, entries 3 and 4 both hold shift 4, and entries 13 and 14 both hold shift 13. This is how the repeated iterations are handled with no extra control logic.
+k = 15 is detected inside `cordicFsm` by a 4-input AND on the counter value K (`v_klast`). The ROM is addressed by k, not by the shift amount. With k counting from 0, entries 3 and 4 both hold shift 4, and entries 13 and 14 both hold shift 13. This is how the repeated iterations are handled with no extra control logic.
 
 ### Logarithmic arithmetic shifter (Verilog)
 
 ```verilog
-// Wakerly-style log shifter, arithmetic (sign-fill) right shift by s = 0..31
-module ashr18 (
-  input  wire signed [17:0] a,
-  input  wire        [4:0]  s,
-  output wire signed [17:0] y
+// Wakerly-style log shifter, arithmetic (sign-fill) right shift by s = 0..15
+module ashr16 (
+  input  wire signed [15:0] a,
+  input  wire        [3:0]  s,
+  output wire signed [15:0] y
 );
-  wire signed [17:0] t0 = s[0] ? a  >>> 1  : a;
-  wire signed [17:0] t1 = s[1] ? t0 >>> 2  : t0;
-  wire signed [17:0] t2 = s[2] ? t1 >>> 4  : t1;
-  wire signed [17:0] t3 = s[3] ? t2 >>> 8  : t2;
-  assign             y  = s[4] ? t3 >>> 16 : t3;
+  wire signed [15:0] t0 = s[0] ? a  >>> 1 : a;
+  wire signed [15:0] t1 = s[1] ? t0 >>> 2 : t0;
+  wire signed [15:0] t2 = s[2] ? t1 >>> 4 : t1;
+  assign             y  = s[3] ? t2 >>> 8 : t2;
 endmodule
 ```
 
-Each stage shifts by a constant, so each is just wires plus 18 2:1 muxes. Modern synthesis tools also accept `a >>> s` with a variable `s` and build a similar cascade; the explicit version makes the 5 stages visible in timing reports.
+Each stage shifts by a constant, so each is just wires plus 16 2:1 muxes. Modern synthesis tools also accept `a >>> s` with a variable `s` and build a similar cascade; the explicit version makes the 4 stages visible in timing reports. The project's VHDL version is `shifter16bit`.

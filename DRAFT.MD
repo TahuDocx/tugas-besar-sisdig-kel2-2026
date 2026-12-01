@@ -8,12 +8,19 @@ listed under Gaps.
 Laptop GUI (`cordic-interface/`) ↔ CH340 USB-TTL (3.3 V) ↔ DE1 GPIO header ↔ `uart` ↔ CORDIC core
 (FSM + datapath). See `system_overview.svg`.
 
-- **Laptop → FPGA:** `X0, Y0, Z0` (Q2.14), `Mode` (0 = rotation, 1 = vectoring) and `start`.
-- **FPGA → laptop:** raw `Xn, Yn, Zn` (Q2.14) after `done`.
-- **Link:** UART 115200 8N1 (`CLKS_PER_BIT = 434` at 50 MHz, 0.006 % fast). A 7-byte request
-  takes 0.61 ms; the core itself takes 0.34 µs, so the UART sets the speed.
-- **Now:** test protocol only. The GUI sends `t` as ASCII text; the FPGA shows each received byte
-  on HEX (`asciiHex`). The final frame format is not fixed yet (`serial_codec.py`).
+- **Laptop → FPGA:** 8-byte request: header `A0`/`A1` (= `Mode`, 0 = rotation, 1 = vectoring),
+  `X0, Y0, Z0` (Q2.14), XOR checksum. No start field: `frameRx` raises `Start` on a valid frame.
+- **FPGA → laptop:** 8-byte reply: `B0` ok / `BE` bad checksum, raw `Xn, Yn, Zn` (Q2.14), XOR.
+- **Timing frame (user, 2026-11-26):** after every `B0` reply the FPGA sends a 10-byte frame
+  `B1`, `T1` (4 bytes), `T2` (4 bytes), XOR; none after `BE`. Counts are 50 MHz clocks, the laptop
+  divides by 50e6. `T1` = start bit of the request's first byte to the end of the data bits of
+  byte 6 of the reply (low byte of `Zn`); `T2` = `Start` to `Done` = 17 clocks (340 ns). Measured
+  in `cordic16bit_tb`: `T2` = 17, `T1` = 64924 clocks (1.30 ms; 64708 for the very first job,
+  because `uart_tx` keeps its prescaler between bytes), within 1 clock of the testbench's own
+  measurement. The GUI shows both next to the laptop's round trip (write to result read), which
+  adds USB latency. Plan: `PLAN-timing-counters.md`.
+- **Link:** UART 115200 8N1 (`CLKS_PER_BIT = 434` at 50 MHz, 0.006 % fast). An 8-byte request
+  takes 0.69 ms; the core itself takes 0.34 µs, so the UART sets the speed.
 
 ## Number format and iterations
 
@@ -35,8 +42,9 @@ Laptop GUI (`cordic-interface/`) ↔ CH340 USB-TTL (3.3 V) ↔ DE1 GPIO header �
 ## FSM (`architecture/fsm/`)
 
 - States IDLE → ITER → DONE (`cordic_fsm_iterative.svg`), flip-flops + logic gates.
-- Counter k = 0 … 15 (`counter4bit`), comparator k = 15 ends ITER.
-- Outputs: `load`, `en`, `k_clr`, `k_inc`, `done`. The FSM ignores `Mode`; `Mode` is latched at
+- Counter k = 0 … 15 (`counter4bit`); `cordicFsm` takes `K` and ends ITER at k = 15 with an AND4
+  inside (`v_klast = K(0) and K(1) and K(2) and K(3)`).
+- Outputs: `Load`, `En`, `KClr`, `KInc`, `Done`. The FSM ignores `Mode`; `Mode` is latched at
   start and wired to the datapath.
 
 ## Post-processing: on the laptop
@@ -91,27 +99,43 @@ In working order: each gap needs only the ones above it. Done gaps are listed la
 
 ### Open
 
-1. **Top level not connected.** `architecture/cordic16bit.vhd` and
-   `architecture/fsm/cordicFsm/cordicFsm.vhd` are empty. Needed: the FSM, then a top level:
-   `uart_rx` (`o_VALID`, `o_BYTE`) → `frameRx` → `X0, Y0, Z0, Mode, Start` → core →
-   `done` → `frameTx` (`Send`, `Ok`) → `uart_tx`. On `frameRx.Bad`, send `frameTx` with
-   `Ok = 0`.
-2. **GUI uses the frames + post-processing on the laptop.** Build start values from function + t
-   (table above), send `encodeRequest`, decode with `ReplyParser`, post-process, show the
-   result. Remove the "Post-processing" box from `cordic_datapath_iterative.svg` (move it to
-   the laptop side of `system_overview.svg`).
-3. **GUI input limits.** Reject ln and sqrt `w` outside the limits above (and t, a for the other
-   functions) before sending or simulating. Before the first hardware test, so no input
-   overflows Q2.14.
-4. **GUI min-n rule.** `sim_runner.minIterations` uses one t and "stays ≤ tol for every later n".
-   Switch to the sweep script's rule (worst case over the t grid, `cheapestN`). Simulator only.
-5. **Design doc is for 18 iterations.** `CORDIC_Hyperbolic_FPGA.md` recommends Q2.16 / 18
-   iterations and its ASM chart uses k < 17. Project choice is Q2.14 / 16 iterations: update the
-   recommendation and the ASM chart (k < 15); `sim_runner.py` cites that chart. Docs only; best
-   after 1, so the chart matches the real FSM.
+1. **Top level written, not yet tried on the board.** `architecture/cordic16bit.vhd` is wired
+   and passes `cordic16bit_tb`; `architecture/quartus/` compiles (861 LEs, Fmax 56 MHz). Left:
+   the board test, and `cordic16bit_top.svg` does not show the timing counters yet. Wiring in
+   `cordic16bit_top.svg`: `uart_rx` (`o_VALID`, `o_BYTE`) →
+   `frameRx` → `X0, Y0, Z0, Mode, Start` → core → `Done` → `frameTx` (`Send`, `Ok`) →
+   `uart_tx`. Glue: `Send = Done or Bad`, `Ok = not Bad`, counter `Res = KClr or Res`.
+   Pins (user, 2026-11-26; Tx/Rx as in PSD Modul 4 `Percobaan4_DE1/uart.qsf`):
+   - Tx `GPIO_0[0]` = `PIN_A13` (JP1 pin 1) → CH340 RXD; Rx `GPIO_0[1]` = `PIN_B13` (JP1 pin 2)
+     ← CH340 TXD; GND JP1 pin 12. Clock `CLOCK_50` = `PIN_L1`.
+   - Reset `KEY[0]` = `PIN_R22`, active low: `Res = not KEY0` through a 2-FF synchronizer.
+   - Status LEDs (confirmed by user, 2026-11-26). The core pulses last 1 clock, so each LED
+     shows a held flag: `LEDG[0]` (`PIN_U22`) = last reply ok
+     (set on `Done`, cleared on `Start`/`Bad`), `LEDG[1]` (`PIN_U21`) = toggles on every `Done`,
+     `LEDR[0]` (`PIN_R20`) = last request bad (set on `Bad`, cleared on `Start`), `LEDR[9]`
+     (`PIN_R17`) = `uart_rx.o_sig_CRRP_DATA` (already sticky, never cleared in `uart_rx`).
 
 ### Done
 
+- **Design doc on the project choice. Done 2026-11-26.** `CORDIC_Hyperbolic_FPGA.md`: project
+  choice Q2.14 / 16 iterations (≥ 10.3 bits), Q2.16 / 18 kept as the higher-accuracy option;
+  section 6 parameters, Q2.14 atanh table (from `lutConst.vhd`), ASM chart k < 15 / k = 15,
+  16-word ROM, 4-stage 16-bit shifter, 2-bit binary FSM. `sim_runner.py` only cites the chart
+  for the 1 load clock, still true.
+
+- **Diagrams match the design. Done 2026-11-26.** Post-processing shown on the laptop in
+  `system_overview.svg` and relabelled "on the laptop, not in hardware" in
+  `cordic_datapath_iterative.svg`; KLast (AND4 on `K`) inside `cordicFsm` in
+  `cordic16bit_top.svg`, `cordic_fsm_schematic.svg` and `docs/fsm/`; VHDL port names used.
+
+- **GUI finished. Done 2026-11-24** (`PLAN-gui-finish.md`). Main window: function + input,
+  live range check (bit-exact model at n = 16, Q2.14: in range and no overflow, so ln 1.0 is
+  refused before sending), Start sends one request frame; the reply is post-processed on the
+  laptop and shown with the real value, absolute and relative error, accuracy in bits, and a
+  bit-exact check of the raw Xn, Yn, Zn against `cordic.py`. 1 s reply timeout; rejected
+  request shown. Simulator: min n by the sweep script's rule (worst case over 101 inputs,
+  `cheapestN`), worst-case curve on the plot. Checked: 106 tests, fake-FPGA loopback over all
+  six functions + corrupt / rejected / silent replies.
 - **Frame format. Done 2026-11-24** (`PLAN-frame-format.md`). 8-byte request `A0`/`A1` +
   X0, Y0, Z0 + XOR checksum; 8-byte reply `B0`/`BE` + Xn, Yn, Zn + checksum; Q2.14, high byte
   first. Laptop: `serial_codec.py` (`encodeRequest`, `decodeReply`, `ReplyParser`; resync by
