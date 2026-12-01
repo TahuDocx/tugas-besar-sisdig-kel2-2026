@@ -15,8 +15,8 @@ architecture sim of cordic16bit_tb is
 		port	(
 					Rx		:		in		std_logic;
 					Tx		:		out		std_logic;
-					Clk		:		in		std_logic;
 					Res		:		in		std_logic;
+					Clk		:		in		std_logic;
 					LedOk	:		out		std_logic;
 					LedDone	:		out		std_logic;
 					LedBad	:		out		std_logic;
@@ -60,8 +60,8 @@ begin
 	u_dut	:	cordic16bit port map (
 		Rx		=>	v_rx,
 		Tx		=>	v_tx,
-		Clk		=>	v_clk,
 		Res		=>	v_res,
+		Clk		=>	v_clk,
 		LedOk	=>	v_led_ok,
 		LedDone	=>	v_led_done,
 		LedBad	=>	v_led_bad,

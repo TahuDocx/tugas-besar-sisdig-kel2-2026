@@ -34,5 +34,14 @@ cordic16bit` inside it), timing counters T1/T2 and `timeTx` in `serial-comms/fra
   `'U'` until the first reception, so detect its rising edge with `/= '1'`, not `= '0'`. Check a
   derived time (T1) against a measurement in the testbench, never a formula. Why: expected ZDone
   after 7 received bytes (it is 6), a T1 formula 1500 clocks off, and T1 = 0 on the first job.
+- 2026-12-01: Re-style VHDL with a script that parses the old text, and check it by diff: it left
+  a duplicate `end rtl;`. Why: the tail block already held `end rtl;`; vcom caught it.
+- 2026-12-01: `sed -i` here drops CRLF (files are CRLF): re-add with `sed -i 's/$/\r/'` and check
+  `file`. Why: cordic16bit.vhd went LF after two `sed -i` edits.
+- 2026-12-01: Before judging a vsim run, delete the work library and recompile everything; vsim
+  reuses a stale `_opt`. Why: a failed compile left `_opt`, and a fresh run still showed old results.
+- 2026-12-01: Take the VHDL compile order from `quartus/*.qsf` (`VHDL_FILE` lines), never from memory.
+  Why: skipped `fsm/register4bit`, so `cordicFsm` had an unbound component, `Done` stayed `U`, and
+  `cordic16bit_tb` showed 59 false FAILs.
 - 2026-11-24: In testbenches, wait a few ns after changing inputs before the rising clock edge.
   Why: `e <= '1'; clk <= '1'` in one delta made the register sample old logic; 10 false FAILs.

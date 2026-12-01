@@ -60,5 +60,11 @@ Global rules in `~/.claude/CLAUDE.md` still apply except where "Convention devia
 - `serial-comms/uart/` keeps its own naming: `i_`/`o_`/`r_`/`s_` prefixes, UPPERCASE names,
   English comments, architecture `behavior`. Layout rules (banners, tabs, port block) still apply.
   Why: adapted UART code, already working; renaming ~500 lines risks breaking it (user, 2026-11-19).
+- Top level `cordic16bit.vhd`: port `Res` is the DE1 KEY0 button (active low, asynchronous), unlike the
+  block-level `Res` (synchronous, active high). It goes through a 2-FF synchronizer and is inverted
+  into the internal `v_res`. Port order is still `Res, Clk` (2026-12-01).
+- Instance labels `u_<name>` and process labels `p_<name>` are used in the top level. Registered
+  signals also take the `v_` prefix (no separate `r_`) (2026-12-01).
+- Testbench architecture is named `sim` (`cordic16bit_tb`) (2026-12-01).
 - None else. `fullAdder16bit.vhd` was restyled to match (2026-11-16); it keeps the ripple-carry
   structure via a `generate` loop.
