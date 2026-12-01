@@ -2,8 +2,8 @@
 
 from PySide6.QtCore import Property, QObject, Slot
 
-from sim_runner import (FUNCS, errorSweep, formatDuration, fpgaCycles, fpgaTime, minIterations,
-                        simulateTimed)
+from sim_runner import (FUNCS, WORST_POINTS, errorSweep, formatDuration, fpgaCycles, fpgaTime,
+                        minIterations, simulateTimed, worstSweep)
 
 
 class SimBackend(QObject):
@@ -41,30 +41,37 @@ class SimBackend(QObject):
 
     @Slot(str, str, int, bool, int, int, str, result="QVariantMap")
     def sweep(self, func, t_text, n_max, use_fixed, frac, width, tol_text):
-        """Returns the error-vs-iterations data for n = 1 .. n_max (errorSweep) as
-        {"fixed": [[n, err], ...], "ideal": [[n, err], ...], "error": text,
-         "tol": float, "minFixed": int, "minIdeal": int, "tolError": text}.
+        """Returns the error-vs-iterations data for n = 1 .. n_max as
+        {"fixed": [[n, err], ...], "ideal": [[n, err], ...], "worst": [[n, err], ...],
+         "worstPoints": int, "error": text, "tol": float, "minFixed": int, "minIdeal": int,
+         "tolError": text}.
 
-        "fixed" is [] when use_fixed is False; "ideal" is always the ideal-arithmetic
-        reference. minFixed/minIdeal are minIterations(series, tol): smallest n whose error
-        stays <= tol up to n_max, 0 = not reached. On invalid form values both lists are []
-        and error is "Error: ..."; on a bad tolerance tol is 0, both mins are 0 and tolError
-        says why. No side effects.
+        "fixed"/"ideal" are errorSweep at this one t ("fixed" is [] when use_fixed is False).
+        "worst" is worstSweep: the worst case over WORST_POINTS inputs across the whole range,
+        in fixed point when use_fixed, else float. minFixed/minIdeal are minIterations
+        (sweep script rule: smallest n whose worst-case error <= tol, 0 = not reached) on the
+        fixed and float worst-case series. On invalid form values the lists are [] and error
+        is "Error: ..."; on a bad tolerance tol is 0, both mins are 0 and tolError says why.
+        No side effects.
         """
-        out = {"fixed": [], "ideal": [], "error": "", "tol": 0.0, "minFixed": 0, "minIdeal": 0,
-               "tolError": ""}
+        out = {"fixed": [], "ideal": [], "worst": [], "worstPoints": WORST_POINTS, "error": "",
+               "tol": 0.0, "minFixed": 0, "minIdeal": 0, "tolError": ""}
         try:
             out["ideal"] = errorSweep(func, t_text, n_max, False, frac, width)
+            worst_ideal = worstSweep(func, n_max, False, frac, width)
+            worst_fixed = []
             if use_fixed:
                 out["fixed"] = errorSweep(func, t_text, n_max, True, frac, width)
+                worst_fixed = worstSweep(func, n_max, True, frac, width)
+            out["worst"] = worst_fixed if use_fixed else worst_ideal
         except ValueError as err:
-            out["ideal"], out["fixed"] = [], []
+            out["ideal"], out["fixed"], out["worst"] = [], [], []
             out["error"] = f"Error: {err}."
             return out
         try:
             tol = float(tol_text.strip())
-            out["minIdeal"] = minIterations(out["ideal"], tol)
-            out["minFixed"] = minIterations(out["fixed"], tol)
+            out["minIdeal"] = minIterations(worst_ideal, tol)
+            out["minFixed"] = minIterations(worst_fixed, tol)
             out["tol"] = tol
         except ValueError:
             out["minIdeal"], out["minFixed"] = 0, 0

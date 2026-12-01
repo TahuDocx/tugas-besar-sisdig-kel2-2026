@@ -14,8 +14,10 @@ if str(_SIM_DIR) not in sys.path:
     sys.path.append(str(_SIM_DIR))  # append: never displace the app's own sys.path[0]
 
 import cordic  # noqa: E402  (needs the path above)
+import iterative_vs_error_simulation as sweep_script  # noqa: E402  (same folder as cordic)
 
 FUNCS = cordic.FUNCS
+WORST_POINTS = 101          # t grid size for the worst-case sweep
 
 
 FPGA_OVERHEAD_CYCLES = 1  # IDLE -> ITER load clock (CORDIC_Hyperbolic_FPGA.md ASM chart)
@@ -65,21 +67,38 @@ def errorSweep(func: str, t_text: str, n_max: int, use_fixed: bool, frac: int,
     return points
 
 
-def minIterations(points: list, tol: float) -> int:
-    """Returns the smallest n in points ([[n, err], ...], n ascending) from which every later
-    point has err <= tol, or 0 if the last point is above tol or points is empty.
+def worstSweep(func: str, n_max: int, use_fixed: bool, frac: int, width: int) -> list:
+    """Returns [[n, worst |value - expected|], ...] for n = 1 .. n_max, the worst case over
+    the sweep script's t grid (sweep_script.tGrid, WORST_POINTS values across func's whole
+    convergence range). In fixed mode, t values whose run overflows the register at n_max are
+    left out (the FPGA GUI refuses them); n with no finite error are left out.
+    Raises ValueError like simulate() (t is not an input here). No side effects."""
+    _parseForm(func, "0", n_max, use_fixed, frac, width)
+    kwargs = {"frac": frac, "width": width} if use_fixed else {}
+    ts = sweep_script.tGrid(func, WORST_POINTS)
+    if use_fixed:
+        ts = [t for t in ts if not cordic.compute(func, t, n_max, **kwargs).run.overflow]
+    points = []
+    for n in range(1, n_max + 1):
+        errs = []
+        for t in ts:
+            res = cordic.compute(func, t, n, **kwargs)
+            errs.append(abs(res.value - res.expected))
+        errs = [e for e in errs if math.isfinite(e)]
+        if errs:
+            points.append([n, max(errs)])
+    return points
 
-    A single early point under tol is ignored when a later one rises above it again (CORDIC
-    error oscillates with n). Raises ValueError unless tol is finite and > 0. No side effects.
-    """
+
+def minIterations(points: list, tol: float) -> int:
+    """Returns the smallest n in points ([[n, err], ...], n ascending) with err <= tol, or 0
+    if none: the sweep script's rule (cheapestN). Use it on worstSweep points: they are the
+    worst case over all inputs, and the FPGA runs one fixed n, so later n do not matter.
+    Raises ValueError unless tol is finite and > 0. No side effects."""
     if not (math.isfinite(tol) and tol > 0):
         raise ValueError("tolerance must be a finite number > 0")
-    best = 0
-    for n, err in reversed(points):
-        if err > tol:
-            break
-        best = n
-    return best
+    k = sweep_script.cheapestN([err for _, err in points], tol)
+    return points[k - 1][0] if k else 0
 
 
 def _parseForm(func: str, t_text: str, n: int, use_fixed: bool, frac: int,
