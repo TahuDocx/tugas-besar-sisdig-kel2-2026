@@ -12,7 +12,7 @@ end regression16_tb;
 
 -- Define architecture
 architecture sim of regression16_tb is
-	component cordicDatapath is
+	component cordicDatapath16bit is
 		port	(
 					En		:		in		std_logic;							-- sinyal enable register
 					Res		:		in		std_logic;							-- sinyal reset (sinkron, aktif tinggi)
@@ -69,7 +69,7 @@ begin
 	v_k5 <= '0' & v_k;
 
 	-- datapath asli 16 bit
-	u_orig : cordicDatapath
+	u_orig : cordicDatapath16bit
 		port map (En => v_en, Res => v_res, Clk => v_clk, Load => v_load, Mode => v_mode,
 				  K => v_k, X0 => v_x0, Y0 => v_y0, Z0 => v_z0, Xn => v_xa, Yn => v_ya, Zn => v_za);
 

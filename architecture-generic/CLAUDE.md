@@ -1,21 +1,24 @@
 # architecture-generic
 
-Generic word-length copy of `../architecture/` (snapshot 2026-11-19 14:32): datapath takes
-`generic (W : positive := 16)`, W in {16, 24, 32}. Plan: `../PLAN-generic-width.md`.
-Never edit `../architecture/` from here. Code lives in `datapath/<entity>/<entity>.vhd`.
+Generic word-length copy of `../architecture/` (completed with FSM, framing, top-level, and
+Quartus project): datapath, FSM, framing, and top-level `cordicNbit` take `generic (W : positive := 16)`,
+W in {16, 24, 32}. Plan: `../PLAN-generic-width.md`.
+Never edit `../architecture/` from here. Code lives in `datapath/<entity>/<entity>.vhd`,
+`fsm/<entity>/<entity>.vhd`, `serial-comms/frame/<entity>/<entity>.vhd`, and `cordicNbit.vhd`.
 
 - Tests: `bash tools/run_tests.sh <empty scratch dir> [../architecture]` compiles everything
-  and runs every tb at W = 16, 24, 32 (must end `ALL PASS`); the 2nd argument adds the
-  cycle-by-cycle W = 16 regression against the original `cordicDatapath`. After changing
-  `tools/gen_golden.py`, run `py -3.13 -m unittest` in `tools/` and `py -3.13 gen_golden.py`.
-- Synthesis (Quartus II 13.0sp1 `C:\altera\13.0sp1\quartus\bin64`, EP2C20F484C7, slow model,
-  2026-11-19, datapath alone): W = 16 -> 260 LEs, 79.2 MHz; W = 32 -> 571 LEs, 46.5 MHz,
-  below the 50 MHz CLOCK_50 (gate-level ripple adders, no carry chain).
-- Timing decision (user, 2026-11-19): keep the gate-level adder; the FSM (not written yet)
-  pulses `En` on every 2nd CLOCK_50 cycle (clock enable, never a derived clock), giving the
-  datapath 40 ns per step (n = 32 -> 33 x 40 ns = 1.3 us). Add a 2-cycle multicycle constraint
-  (`set_multicycle_path -setup 2` / `-hold 1` on the X/Y/Z register paths) to the `.sdc`, or
-  TimeQuest still reports the 50 MHz failure.
+  (datapath, `counterNbit`, `cordicFsmNbit`, UART, `frameRxNbit`, `frameTxNbit`, `timeTx`,
+  `cordicNbit`) and runs every tb at W = 16, 24, 32 (plus `counterNbit` W = 5 and `timeTx_tb`,
+  must end `ALL PASS`); the 2nd argument adds the cycle-by-cycle W = 16 regression against
+  the original `cordicDatapath16bit`. After changing `tools/gen_golden.py`, run
+  `py -3.13 -m unittest` in `tools/` and `py -3.13 gen_golden.py`.
+- Synthesis (Quartus II 13.0sp1 `C:\altera\13.0sp1\quartus\bin64`, EP2C20F484C7, slow model):
+  - Datapath alone (2026-11-19): W = 16 -> 260 LEs, 79.2 MHz; W = 32 -> 571 LEs, 46.5 MHz.
+  - Full top-level `cordicNbit` at W = 32 (`quartus/`): 1,401 / 18,752 LEs (7 %), 675 registers,
+    0 memory bits, Slow Model Fmax 53.15 MHz (setup slack +1.186 ns, hold slack +0.445 ns at 50 MHz).
+- Timing closure (`cordicFsmNbit` + `quartus/cordicNbit.sdc`): `cordicFsmNbit` pulses `En` and
+  `KInc` every 2nd `CLOCK_50` cycle during `ITER` (`T2 = 2*W + 1` clocks: 33 / 49 / 65 for W = 16 / 24 / 32),
+  paired with `set_multicycle_path -setup -end 2` / `-hold -end 1` on `u_datapath/u_reg_*` and `u_counter`.
 
 - **Read `convention.md` (same folder) before writing or editing any `.vhd` here.** It holds the
   layout, file structure, style rules and the recorded convention deviations (Indonesian comments,

@@ -59,18 +59,22 @@ Global rules in `~/.claude/CLAUDE.md` still apply except where "Convention devia
 - `serial-comms/uart/` keeps its own naming: `i_`/`o_`/`r_`/`s_` prefixes, UPPERCASE names,
   English comments, architecture `behavior`. Layout rules (banners, tabs, port block) still apply.
   Why: adapted UART code, already working; renaming ~500 lines risks breaking it (user, 2026-11-19).
-- **Generic word length** (this folder only; user, 2026-11-19). Datapath entities take
-  `generic (W : positive := 16)` and are named `<name>Nbit` (`registerNbit`, `fullAdderNbit`,
-  `muxNbit2to1`, `shifterNbit`, `atanhLutNbit`, `cordicDatapathNbit`) instead of a fixed width.
+- **Generic word length** (this folder only; user, 2026-11-19). Datapath, FSM, framing, and
+  top-level entities take `generic (W : positive := 16)` (or `W : positive := 5` for `counterNbit`)
+  and are named `<name>Nbit` (`registerNbit`, `fullAdderNbit`, `muxNbit2to1`, `shifterNbit`,
+  `counterNbit`, `atanhLutNbit`, `cordicDatapathNbit`, `cordicFsmNbit`, `frameRxNbit`,
+  `frameTxNbit`, `cordicNbit`) instead of a fixed width.
   Format is Q2.(W-2), iterations n = W, W in {16, 24, 32}. Iteration index `K` and shift amount
-  are 5 bits for every W (k <= 31, shift <= 30). LUT package is `lutConstN` (a Q2.30 master
-  table rounded to W bits), so both trees compile into one library. Golden vectors come from
-  `tools/gen_golden.py` (imports `../cordic-sim-py/cordic.py`). Why: one source for all widths.
-  Guard: `atanhLutNbit` and `cordicDatapathNbit` assert 4 <= W <= 32. LUT entries for k >= W
-  are not zero, so the FSM must stop K at W - 1.
+  are 5 bits for every W (k <= 31, shift <= 30). `cordicFsmNbit` steps every 2nd clock during
+  `ITER` (`T2 = 2*W + 1` clocks). Framing uses `3*(W/8) + 2` bytes (8 / 11 / 14) big-endian;
+  `timeTx` remains 10 bytes (`B1`, 32-bit `T1`, 32-bit `T2`, XOR). LUT package is `lutConstN`
+  (a Q2.30 master table rounded to W bits), so both trees compile into one library. Golden
+  vectors come from `tools/gen_golden.py` (imports `../cordic-sim-py/cordic.py`). Why: one source
+  for all widths. Guard: `atanhLutNbit`, `cordicDatapathNbit`, `cordicFsmNbit` assert `4 <= W <= 32`;
+  `frameRxNbit`, `frameTxNbit`, `cordicNbit` assert `W in {16, 24, 32}`.
 - Python in `tools/` follows `../cordic-sim-py` style: docstring inside the `def`, functions
   `camelCase`, banners `# === GROUP ===`, `unittest` test names `snake_case` (majority there).
-- Untouched copies (still fixed width): `counter4bit`, `counter8bit`, `flipFlop`, `fsm/`,
-  `serial-comms/`.
+- Untouched copies (still fixed width): `counter4bit`, `counter8bit`, `flipFlop`, `register4bit`,
+  `serial-comms/uart/`, `serial-comms/frame/timeTx/`.
 - None else. `fullAdderNbit.vhd` keeps the gate-level ripple-carry `generate` loop of
   `fullAdder16bit` (restyled 2026-11-16).

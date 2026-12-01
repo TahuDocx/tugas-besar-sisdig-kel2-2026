@@ -1,0 +1,62 @@
+# Quartus II 13.0sp1 project: generic CORDIC hyperbolic top level on Terasic DE1 (Cyclone II).
+# Build: quartus_sh --flow compile cordicNbit (run inside this folder).
+
+set_global_assignment -name FAMILY "Cyclone II"
+set_global_assignment -name DEVICE EP2C20F484C7
+set_global_assignment -name TOP_LEVEL_ENTITY cordicNbit
+
+# Generic word length: 16, 24, or 32 (default 32 to verify worst-case LEs and 50 MHz timing closure).
+set_parameter -name W 32
+
+# Packages first (uartConst before frameConst), then entities.
+set_global_assignment -name VHDL_FILE "../serial-comms/uart/uartConst.vhd"
+set_global_assignment -name VHDL_FILE "../serial-comms/frame/frameConst.vhd"
+set_global_assignment -name VHDL_FILE ../datapath/lutNbit/lutConstN.vhd
+set_global_assignment -name VHDL_FILE ../datapath/flipFlop/flipFlop.vhd
+set_global_assignment -name VHDL_FILE ../datapath/counterNbit/counterNbit.vhd
+set_global_assignment -name VHDL_FILE ../datapath/registerNbit/registerNbit.vhd
+set_global_assignment -name VHDL_FILE ../fsm/register4bit/register4bit.vhd
+set_global_assignment -name VHDL_FILE ../datapath/fullAdderNbit/fullAdderNbit.vhd
+set_global_assignment -name VHDL_FILE ../datapath/shifterNbit/shifterNbit.vhd
+set_global_assignment -name VHDL_FILE ../datapath/muxNbit2to1/muxNbit2to1.vhd
+set_global_assignment -name VHDL_FILE ../datapath/lutNbit/atanhLutNbit.vhd
+set_global_assignment -name VHDL_FILE ../datapath/lutNbit/shiftLut.vhd
+set_global_assignment -name VHDL_FILE ../datapath/cordicDatapathNbit/cordicDatapathNbit.vhd
+set_global_assignment -name VHDL_FILE ../fsm/cordicFsmNbit/cordicFsmNbit.vhd
+set_global_assignment -name VHDL_FILE "../serial-comms/uart/uart_rx.vhd"
+set_global_assignment -name VHDL_FILE "../serial-comms/uart/uart_tx.vhd"
+set_global_assignment -name VHDL_FILE "../serial-comms/frame/frameRxNbit/frameRxNbit.vhd"
+set_global_assignment -name VHDL_FILE "../serial-comms/frame/frameTxNbit/frameTxNbit.vhd"
+set_global_assignment -name VHDL_FILE "../serial-comms/frame/timeTx/timeTx.vhd"
+set_global_assignment -name VHDL_FILE ../cordicNbit.vhd
+set_global_assignment -name SDC_FILE cordicNbit.sdc
+
+# Pins (DE1_pin_assignments.csv, DRAFT.MD): all 3.3-V LVTTL.
+# Clk = CLOCK_50 (50 MHz oscillator).
+set_location_assignment PIN_L1 -to Clk
+# Res = KEY[0] (active low, synchronised inside the top level).
+set_location_assignment PIN_R22 -to Res
+# Rx = GPIO_0[1] (JP1 pin 2), from CH340 TXD.
+set_location_assignment PIN_B13 -to Rx
+# Tx = GPIO_0[0] (JP1 pin 1), to CH340 RXD.
+set_location_assignment PIN_A13 -to Tx
+# Status LEDs (active high): LedOk = LEDG[0], LedDone = LEDG[1], LedBad = LEDR[0], LedCrrp = LEDR[9].
+set_location_assignment PIN_U22 -to LedOk
+set_location_assignment PIN_U21 -to LedDone
+set_location_assignment PIN_R20 -to LedBad
+set_location_assignment PIN_R17 -to LedCrrp
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LedOk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LedDone
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LedBad
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LedCrrp
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to Clk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to Res
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to Rx
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to Tx
+
+set_global_assignment -name LAST_QUARTUS_VERSION "13.0 SP1"
+set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
+set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top
+set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
+
+set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
