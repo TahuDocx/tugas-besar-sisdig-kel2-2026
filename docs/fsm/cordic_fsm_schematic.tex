@@ -1,8 +1,9 @@
 % Gate-level schematic of the CORDIC controller FSM. Included by cordic_fsm_logic.tex.
+\usetikzlibrary{decorations.pathreplacing}
 \begin{circuitikz}[american, thick]
   % ----- input / feedback buses (vertical) -----
   \coordinate (bs)  at (0,0);   % s
-  \coordinate (be)  at (0.7,0); % e
+  \coordinate (be)  at (0.7,0); % e (output of the 4-input AND on K)
   \coordinate (bq1) at (1.4,0); % Q1
   \coordinate (bn1) at (2.1,0); % not Q1
   \coordinate (bq0) at (2.8,0); % Q0
@@ -80,12 +81,24 @@
 
   % ----- external inputs -----
   \draw (bs |- 0,3.2) node[above]{$s$} -- (bs |- A3.in 2);
-  \draw (be |- 0,3.2) node[above]{$e$} -- (be |- A4.in 2);
+  % e = k3 k2 k1 k0 (k = 15), from the 4-bit counter value K
+  \begin{scope}
+    \ctikzset{tripoles/american and port/height=1.6}
+    \node[and port, number inputs=4, anchor=out] (AK) at (-0.4,4.4) {};
+  \end{scope}
+  \draw (AK.out) -- (be |- AK.out) -- (be |- A4.in 2);
+  \node[above] at ($(AK.out)!0.5!(be |- AK.out)$) {$e$};
+  \foreach \i/\k in {1/3, 2/2, 3/1, 4/0} {
+    \draw (AK.in \i) -- ++(-0.5,0) coordinate (kin\i) node[left]{\small $k_{\k}$};
+  }
+  \draw[decorate, decoration={brace, amplitude=4pt}]
+    ($(kin4)+(-0.7,-0.15)$) -- ($(kin1)+(-0.7,0.15)$)
+    node[midway, left=5pt, align=right]{$K$\\\scriptsize Count};
 
   % ----- outputs -----
   \coordinate (xo) at ($(rx)+(3.4,0)$);
-  \draw (O3.out) -- (xo |- O3.out) node[right]{en};
-  \draw (bn0 |- 0,\yld) -- (xo |- 0,\yld) node[right]{load, k\_clr};
-  \draw (bit |- 0,\yki) -- (xo |- 0,\yki) node[right]{k\_inc};
-  \draw (bq1 |- 0,\ydn) -- (xo |- 0,\ydn) node[right]{done};
+  \draw (O3.out) -- (xo |- O3.out) node[right]{\texttt{En}};
+  \draw (bn0 |- 0,\yld) -- (xo |- 0,\yld) node[right]{\texttt{Load}, \texttt{KClr}};
+  \draw (bit |- 0,\yki) -- (xo |- 0,\yki) node[right]{\texttt{KInc}};
+  \draw (bq1 |- 0,\ydn) -- (xo |- 0,\ydn) node[right]{\texttt{Done}};
 \end{circuitikz}

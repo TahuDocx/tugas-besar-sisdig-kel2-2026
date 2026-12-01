@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 720" width="1000" height="720" font-family="Segoe UI, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 730" width="1000" height="730" font-family="Segoe UI, Arial, sans-serif">
   <title>Hyperbolic CORDIC iterative controller: gate-level FSM schematic</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#222"/></marker>
@@ -49,11 +49,22 @@
     <text x="734" y="384" class="s r"><tspan class="ov">Q</tspan></text>
     <polyline class="w" points="670,372 679,380 670,388"/>
 
-    <!-- ===== inputs s, e ===== -->
-    <text x="40" y="20" class="t b m">s</text>
-    <text x="60" y="20" class="t b m">e</text>
+    <!-- ===== inputs s, K; e = k3 k2 k1 k0 (k = 15) made inside the FSM by an AND4 ===== -->
+    <text x="34" y="20" class="t b m">Start</text>    <text x="62" y="20" class="t b m">K</text>
     <polyline class="w" points="40,26 40,450 200,450"/>
-    <polyline class="w" points="60,26 60,170 340,170"/>
+    <polyline class="w" style="stroke-width:3.2" points="60,26 60,170 185,170"/>
+    <line class="w" x1="155" y1="176" x2="167" y2="164"/>
+    <text x="161" y="160" class="s m">4</text>
+    <line class="w" style="stroke-width:3.2" x1="185" y1="154" x2="185" y2="186"/>
+    <line class="w" x1="185" y1="156" x2="200" y2="156"/>
+    <line class="w" x1="185" y1="165" x2="200" y2="165"/>
+    <line class="w" x1="185" y1="175" x2="200" y2="175"/>
+    <line class="w" x1="185" y1="184" x2="200" y2="184"/>
+    <text x="192" y="153" class="s m">k₃</text>
+    <text x="192" y="196" class="s m">k₀</text>
+    <path class="blk" d="M200,150 h25 a20,20 0 0 1 0,40 h-25 z"/>  <!-- A5: e = k3 k2 k1 k0 (AND4) -->
+    <polyline class="w" points="245,170 340,170"/>
+    <text x="268" y="164" class="s m b">e</text>
 
     <!-- ===== feedback buses (nested, Q pins to left buses) ===== -->
     <polyline class="w" points="740,240 770,240 770,75 80,75 80,530 880,530" marker-end="url(#a)"/>
@@ -117,15 +128,16 @@
     <circle class="dot" cx="650" cy="380" r="3"/>
 
     <!-- ===== outputs ===== -->
-    <text x="888" y="434" class="t l m b o">en</text>
-    <text x="888" y="484" class="t l m b o">load, k_clr</text>
-    <text x="888" y="509" class="t l m b o">k_inc</text>
-    <text x="888" y="534" class="t l m b o">done</text>
+    <text x="888" y="434" class="t l m b o">En</text>
+    <text x="888" y="484" class="t l m b o">Load, KClr</text>
+    <text x="888" y="509" class="t l m b o">KInc</text>
+    <text x="888" y="534" class="t l m b o">Done</text>
 
     <!-- ===== equations and notes ===== -->
     <text x="20" y="580" class="t l m">D₁ = <tspan class="ov">Res</tspan>·(<tspan class="ov">Q</tspan>₁Q₀e + Q₁s) · D₀ = <tspan class="ov">Res</tspan>·(s + <tspan class="ov">Q</tspan>₁Q₀)</text>
-    <text x="20" y="600" class="t l m">en = <tspan class="ov">Q</tspan>₁Q₀ + <tspan class="ov">Q</tspan>₁s · load = k_clr = <tspan class="ov">Q</tspan>₀ · k_inc = <tspan class="ov">Q</tspan>₁Q₀ (ITER) · done = Q₁</text>
-    <text x="20" y="624" class="s l">s = start · e = (k = N−1 = 15) = k₃k₂k₁k₀ from counter4bit · dot = junction, crossing without dot = no connection · unused 10 → IDLE/DONE in one clock</text>
-    <text x="20" y="640" class="s l">load → x/y/z input-mux select · en → X/Y/Z register enable · k_clr → counter Res · k_inc → counter En · 2 D-FF, 6 AND2, 3 OR2, 1 NOT</text>
+    <text x="20" y="600" class="t l m">En = <tspan class="ov">Q</tspan>₁Q₀ + <tspan class="ov">Q</tspan>₁s · Load = KClr = <tspan class="ov">Q</tspan>₀ · KInc = <tspan class="ov">Q</tspan>₁Q₀ (ITER) · Done = Q₁</text>
+    <text x="20" y="624" class="s l">s = Start · K = k₃k₂k₁k₀ from counter4bit Count · e = v_klast = (k = N−1 = 15) = k₃k₂k₁k₀, AND4 inside the FSM · dot = junction, crossing without dot = no connection · unused 10 → IDLE/DONE in one clock</text>
+    <text x="20" y="640" class="s l">Load → x/y/z input-mux select · En → X/Y/Z register enable · KClr → counter Res · KInc → counter En · 2 D-FF, 1 AND4, 6 AND2, 3 OR2, 1 NOT</text>
+    <text x="20" y="656" class="s l">VHDL: the 2 D-FF and the <tspan class="ov">Res</tspan>·D* gates are one register4bit (bits 3..2 tied to 0) with its own synchronous Res; same logic</text>
   </g>
 </svg>

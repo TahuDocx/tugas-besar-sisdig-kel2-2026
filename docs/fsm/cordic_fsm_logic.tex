@@ -35,8 +35,11 @@
 \section*{CORDIC controller: K-maps and gate-level FSM}
 
 Source: \texttt{cordic\_fsm\_iterative.svg} (states IDLE, ITER, DONE; Moore outputs, IDLE
-\texttt{en} is Mealy). Inputs: $s$ = \texttt{start}, $e$ = ($k = N-1 = 15$) from the comparator of
-\texttt{counter4bit}, $e = k_3 k_2 k_1 k_0$. \texttt{Res} is synchronous, active high.
+\texttt{en} is Mealy). Inputs: $s$ = \texttt{start}, $K = k_3 k_2 k_1 k_0$ = \texttt{Count} of
+\texttt{counter4bit}. Inside \texttt{cordicFsm} one 4-input AND forms $e = k_3 k_2 k_1 k_0$
+($k = N-1 = 15$, VHDL signal \texttt{v\_klast}); the tables below use $e$. \texttt{Res} is
+synchronous, active high. VHDL port names: start = \texttt{Start}, en = \texttt{En},
+load = \texttt{Load}, k\_clr = \texttt{KClr}, k\_inc = \texttt{KInc}, done = \texttt{Done}.
 
 \subsection*{1. State assignment}
 
@@ -146,7 +149,9 @@ only (rows $Q_1$, columns $Q_0$):
 \text{done} &= Q_1
 \end{align}
 
-Synchronous reset, folded into the D inputs (plain D flip-flops):
+Synchronous reset, folded into the D inputs (plain D flip-flops). The VHDL builds the same logic
+from one \texttt{register4bit} (bits 3..2 tied to 0) whose own synchronous \texttt{Res} does the
+$\overline{\text{Res}}\cdot D^{*}$ gating:
 \begin{equation}
 D_1 = \overline{\text{Res}}\cdot D_1^{*}, \qquad D_0 = \overline{\text{Res}}\cdot D_0^{*}
 \end{equation}
@@ -154,7 +159,7 @@ D_1 = \overline{\text{Res}}\cdot D_1^{*}, \qquad D_0 = \overline{\text{Res}}\cdo
 Unused code $10$: $D_1 D_0 = s\,s$, so it goes to DONE ($s=1$) or IDLE ($s=0$) after one
 clock. The FSM cannot lock up. \texttt{Res} also forces IDLE.
 
-Cost: 2 D flip-flops, 6 two-input AND, 3 two-input OR, 1 NOT ($\overline{Q}$ outputs of the
+Cost: 2 D flip-flops, 1 four-input AND ($e$), 6 two-input AND, 3 two-input OR, 1 NOT ($\overline{Q}$ outputs of the
 flip-flops supply the other inversions).
 
 \newpage
@@ -165,7 +170,8 @@ flip-flops supply the other inversions).
 \input{cordic_fsm_schematic}}
 \end{center}
 
-$s$ = \texttt{start}, $e = k_3k_2k_1k_0$ (counter \texttt{k} $= 15$). \texttt{load} drives the
+$s$ = \texttt{start}, $K = k_3k_2k_1k_0$ = \texttt{counter4bit} \texttt{Count}; the 4-input AND
+gives $e = k_3k_2k_1k_0$ (counter \texttt{k} $= 15$) inside \texttt{cordicFsm}. \texttt{load} drives the
 X/Y/Z input-mux select, \texttt{en} the X/Y/Z register enable, \texttt{k\_clr} the counter
 \texttt{Res}, \texttt{k\_inc} the counter \texttt{En}. Crossing wires without a dot are not
 connected.
